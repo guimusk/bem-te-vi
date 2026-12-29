@@ -188,6 +188,7 @@ Sources/birdtool/        Draws the app icon and pictures of the bird
 Tests/                   Swift Testing suites
 scripts/                 Test runner and commit helper
 tools/song.py            Makes the song
+site/                    The project's page, in Portuguese
 ```
 
 ## Contributing
