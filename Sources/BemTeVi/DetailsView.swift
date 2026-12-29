@@ -102,8 +102,7 @@ struct RunDetailsView: View {
             FactLine([run.who, run.cause, Words.moment(run.startedAt, now: .now)].compactMap { $0 })
             let jobs = progress?.jobs ?? []
             if jobs.isEmpty {
-                Text(run.isFinished ? "O GitHub não informou as tarefas." : "As tarefas ainda não começaram.")
-                    .foregroundStyle(.secondary)
+                Text(nothing).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 5) {
                     // The ones that need attention come first, so the limit never hides them.
@@ -118,6 +117,11 @@ struct RunDetailsView: View {
             }
         }
         .font(.caption)
+    }
+
+    private var nothing: String {
+        if run.host == .woodpecker { return "O passo a passo fica no Woodpecker." }
+        return run.isFinished ? "O GitHub não informou as tarefas." : "As tarefas ainda não começaram."
     }
 }
 

@@ -17,7 +17,7 @@
 The *bem-te-vi* (great kiskadee) is a bird found all over Brazil, and its song sounds like its
 name: "bem te vi", *I saw you well*. Here it sits in the menu bar looking at you. When a teammate
 pushes a commit, opens a pull request or merges one, it turns its face, sings softly and looks
-back. One click shows who did what, and what is running on GitHub Actions.
+back. One click shows who did what, and what is running on GitHub Actions or Woodpecker.
 
 <div align="center">
   <picture>
@@ -99,6 +99,9 @@ back. One click shows who did what, and what is running on GitHub Actions.
 - The menu bar icon shows how far each run is and, for a few seconds, how it ended.
 - Notifications when a run finishes (always, only when it fails or never) and when it starts.
 - When it can't read GitHub, it says so instead of claiming that nothing is running.
+- Runs of [Woodpecker](https://woodpecker-ci.org) too, with no other login: it writes how each one goes on the
+  commit, and the app reads it from GitHub. They show the result, the time and a link, but not the steps.
+- What the clock starts, on either of them, only makes a sound when it fails.
 
 The icon comes in four styles. Pick one in **Ajustes** (Settings):
 
@@ -170,6 +173,8 @@ See [SECURITY.md](SECURITY.md) for what we care about most.
   projects you work on, not for a whole organization. The most it follows is 50. Topics you leave out
   aren't read.
 - News more than 10 minutes old, after the Mac sleeps for example, joins the list without a song.
+- Woodpecker is read on the last commits of the branches pushed most recently, and only when it writes them
+  under its usual name, `ci/woodpecker`.
 - Only github.com for now, not GitHub Enterprise Server. A pull request from a fork shows up when it
   is opened, but later pushes to the fork don't.
 
@@ -212,7 +217,8 @@ Sources/BirdCore/        What the app knows, without any interface
   Models.swift           Runs, their progress, errors and the request limit
   Follow.swift           The projects on the list, and what the person wants from each
   Catalog.swift          The projects within reach, to pick from
-  Monitor.swift          Follows GitHub Actions
+  Monitor.swift          Follows GitHub Actions and Woodpecker
+  Woodpecker.swift       Turns what Woodpecker writes on a commit into runs
   TeamMonitor.swift      Follows what the team pushes
   Team.swift             What counts as news
   Sounds.swift           Which sound each thing makes, and when to stay quiet
@@ -226,6 +232,7 @@ Sources/BemTeVi/         The app
   PanelView.swift        The panel
   DetailsView.swift      What an open item shows
   Buttons.swift          The app's buttons, choices and switches, and how things move
+  ScrollBar.swift        The app's thin scroll bar, the same with a mouse or a trackpad
   CopyButton.swift       The copy button, and GitHub's mark
   ProjectsView.swift     Where the projects are picked
   PanelWindow.swift      The panel in a window, opened from the Dock

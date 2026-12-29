@@ -59,6 +59,35 @@ struct DemoSource: RunsSource, TeamSource, CatalogSource, DetailsSource {
         return Reply(value: runs, rate: rate)
     }
 
+    /// "woodpecker": one of the projects has its runs there.
+    func heads(repo: String, etag: String?) async throws -> Reply<[Head]> {
+        guard scene == "woodpecker", repo.hasSuffix("aurora-api") else { return Reply(value: []) }
+        return Reply(value: [
+            Head(branch: "feat/frete-por-cep", commit: "c1", who: "lia", date: started.addingTimeInterval(-80)),
+            Head(branch: "main", commit: "c2", who: "joao", date: started.addingTimeInterval(-900)),
+        ])
+    }
+
+    func statuses(repo: String, commit: String, etag: String?) async throws -> Reply<[CommitStatus]> {
+        func row(_ id: Int64, _ name: String, _ state: String, _ words: String, _ ago: Double) -> CommitStatus {
+            CommitStatus(
+                id: id, context: "ci/woodpecker/\(name)", state: state, description: "Pipeline \(words)",
+                link: "https://ci.example.com/repos/4/pipeline/\(commit == "c1" ? 32 : 31)/\(id / 10)",
+                createdAt: started.addingTimeInterval(-ago))
+        }
+        return Reply(
+            value: commit == "c1"
+                ? [
+                    row(10, "pr/check", "pending", "is running", 74), row(20, "pr/imagem", "pending", "is pending", 74),
+                ]
+                : [
+                    row(10, "push/check", "pending", "is running", 890),
+                    row(11, "push/check", "success", "was successful", 700),
+                    row(20, "push/imagem", "pending", "is running", 700),
+                    row(21, "push/imagem", "failure", "failed", 640),
+                ])
+    }
+
     func run(repo: String, id: Int64) async throws -> Reply<Run> { throw FetchError.notFound }
     func progress(repo: String, id: Int64) async throws -> Reply<RunProgress> {
         func job(_ name: String, _ status: String, _ result: String?, _ took: Double, _ step: String? = nil) -> Job {

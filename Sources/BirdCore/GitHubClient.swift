@@ -38,6 +38,15 @@ public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource
         return Reply(value: reply.value.map(RunProgress.init), rate: reply.rate)
     }
 
+    public func heads(repo: String, etag: String?) async throws -> Reply<[Head]> {
+        let reply: Reply<[ActivityRow]> = try await get("/repos/\(repo)/activity?per_page=30", etag: etag)
+        return Reply(value: reply.value.map(Head.list), etag: reply.etag, rate: reply.rate)
+    }
+
+    public func statuses(repo: String, commit: String, etag: String?) async throws -> Reply<[CommitStatus]> {
+        try await get("/repos/\(repo)/commits/\(commit)/statuses?per_page=100", etag: etag)
+    }
+
     // MARK: - Team
 
     public func me() async throws -> String {
