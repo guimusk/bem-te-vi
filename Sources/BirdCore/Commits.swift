@@ -216,12 +216,12 @@ public struct CommitsBoard: Equatable, Sendable {
                 Row(id: "", name: "", isMe: choice.who == .me, minutes: minutes(today.filter(belongs), until: clock))
             ]
         case .team:
-            let mates = choice.mates.filter { $0.lowercased() != mine }.sorted { $0.lowercased() < $1.lowercased() }
-            rows = ([(mine ?? "", "você")] + mates.map { ($0.lowercased(), $0) }).map { id, name in
-                Row(
-                    id: id, name: name, isMe: name == "você" && id == (mine ?? ""),
-                    minutes: minutes(today.filter { $0.who != nil && $0.who?.lowercased() == id }, until: clock))
+            func row(_ id: String, _ name: String, isMe: Bool = false) -> Row {
+                let own = today.filter { $0.who?.lowercased() == id }
+                return Row(id: id, name: name, isMe: isMe, minutes: minutes(own, until: clock))
             }
+            let mates = choice.mates.filter { $0.lowercased() != mine }.sorted { $0.lowercased() < $1.lowercased() }
+            rows = [row(mine ?? "", "você", isMe: true)] + mates.map { row($0.lowercased(), $0) }
         }
 
         let other: CommitDay = choice.against == .week ? .weekBefore : .yesterday
@@ -240,7 +240,8 @@ public struct CommitsBoard: Equatable, Sendable {
             scope = "em \(counted.count) projetos"
         }
 
-        func parts(_ list: [(id: String, name: String, isMe: Bool)], _ key: (Commit) -> String) -> [Part] {
+        typealias Name = (id: String, name: String, isMe: Bool)
+        func parts(_ list: [Name], _ key: (Commit) -> String) -> [Part] {
             let ours = Dictionary(grouping: today.filter(belongs), by: key)
             let theirs = Dictionary(grouping: before.filter(belongs), by: key)
             return list.map { item in
@@ -249,10 +250,10 @@ public struct CommitsBoard: Equatable, Sendable {
                     before: Self.count(minutes(theirs[item.id] ?? []), until: clock))
             }
         }
-        projects = parts(
-            choice.reach(follows).filter(counted.contains).map {
-                ($0, names[$0] ?? "Fora da lista", false)
-            }, place)
+        let places: [Name] = choice.reach(follows).filter(counted.contains).map { id in
+            (id: id, name: names[id] ?? "Fora da lista", isMe: false)
+        }
+        projects = parts(places, place)
         if choice.who == .team {
             people = parts(rows.map { ($0.id, $0.name, $0.isMe) }) { $0.who?.lowercased() ?? "" }
         } else if choice.who == .me {
@@ -261,7 +262,7 @@ public struct CommitsBoard: Equatable, Sendable {
             var found: [String: String] = [:]
             for commit in today + before { if let who = commit.who { found[who.lowercased()] = who } }
             if let mine { found[mine] = nil }
-            var list = found.sorted { $0.key < $1.key }.map { (id: $0.key, name: $0.value, isMe: false) }
+            var list: [Name] = found.sorted { $0.key < $1.key }.map { (id: $0.key, name: $0.value, isMe: false) }
             if let mine { list.insert((mine, "você", true), at: 0) }
             if (today + before).contains(where: { $0.who == nil }) { list.append(("", "sem conta ligada", false)) }
             people = parts(list) { $0.who?.lowercased() ?? "" }
