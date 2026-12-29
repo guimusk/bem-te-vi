@@ -88,7 +88,7 @@ struct ProjectsView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         // In the panel, opening a project would flash the scroll bar while the list grows to fit it.
-        .scrollIndicators(close == nil || tall ? .automatic : .never)
+        .slimScrollBar(shown: close == nil || tall)
         // What scrolls past the end is cut in the shape of the card.
         .clipShape(.rect(cornerRadius: close == nil ? 0 : 12, style: .continuous))
         .padding(.trailing, close == nil ? -22 : 0)

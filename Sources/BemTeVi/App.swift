@@ -356,6 +356,6 @@ final class AppModel {
 }
 
 func openRun(_ url: URL) {
-    guard url.scheme == "https", url.host() == "github.com" else { return }
+    guard Links.opens(url) else { return }
     NSWorkspace.shared.open(url)
 }

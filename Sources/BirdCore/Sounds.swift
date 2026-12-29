@@ -20,8 +20,10 @@ extension TeamEvent {
 }
 
 extension Run {
-    /// Nil when it ended in some other way, such as cancelled: nothing passed and nothing broke.
+    /// Nil when it ended in some other way, such as cancelled: nothing passed and nothing broke. Also for what the
+    /// clock starts, every hour perhaps: only its failure is worth a sound.
     public var cue: Cue? {
+        if isScheduled, !isFinished || outcome != .failure { return nil }
         guard isFinished else { return .started }
         return switch outcome {
         case .success: .passed

@@ -1,7 +1,10 @@
 import Foundation
 
-/// A GitHub Actions run.
+/// A run of GitHub Actions or of Woodpecker.
 public struct Run: Decodable, Sendable, Equatable, Identifiable {
+    /// Where it runs, and where its page opens.
+    public enum Host: Sendable { case github, woodpecker }
+
     public let runID: Int64
     public let workflow: String
     public let branch: String
@@ -14,6 +17,7 @@ public struct Run: Decodable, Sendable, Equatable, Identifiable {
     /// The commit or pull request it runs for, who caused it and how.
     public let title: String?, who: String?, event: String?
     public var repo: String = ""
+    public var host = Host.github
 
     /// Re-running keeps the id and raises the attempt: each attempt counts as a run.
     public var id: String { "\(runID)-\(attempt)" }
@@ -76,6 +80,8 @@ public struct Run: Decodable, Sendable, Equatable, Identifiable {
     public var isWaitingApproval: Bool { status == "waiting" }
     public var isBusy: Bool { !isFinished && !isWaitingApproval }
     public var isRunning: Bool { status == "in_progress" }
+    /// Started by the clock, not by someone.
+    public var isScheduled: Bool { event == "schedule" }
     public var duration: TimeInterval { max(0, updatedAt.timeIntervalSince(startedAt)) }
 
     public var outcome: Outcome { Outcome(conclusion) }
@@ -247,4 +253,17 @@ public protocol RunsSource: Sendable {
     func runs(repo: String, etag: String?) async throws -> Reply<[Run]>
     func run(repo: String, id: Int64) async throws -> Reply<Run>
     func progress(repo: String, id: Int64) async throws -> Reply<RunProgress>
+    /// Each branch's last commit, the latest push first.
+    func heads(repo: String, etag: String?) async throws -> Reply<[Head]>
+    func statuses(repo: String, commit: String, etag: String?) async throws -> Reply<[CommitStatus]>
+    func title(repo: String, commit: String, by who: String?) async throws -> String?
+}
+
+/// For a source that only has GitHub Actions.
+extension RunsSource {
+    public func heads(repo: String, etag: String?) async throws -> Reply<[Head]> { Reply(value: []) }
+    public func statuses(repo: String, commit: String, etag: String?) async throws -> Reply<[CommitStatus]> {
+        Reply(value: [])
+    }
+    public func title(repo: String, commit: String, by who: String?) async throws -> String? { nil }
 }

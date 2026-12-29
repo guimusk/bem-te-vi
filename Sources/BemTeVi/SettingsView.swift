@@ -88,6 +88,7 @@ struct SettingsView: View {
             .padding(.horizontal, 22).padding(.bottom, 22)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .slimScrollBar()
         // Each section starts at the top.
         .id(model.settingsTab)
     }

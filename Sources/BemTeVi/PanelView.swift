@@ -58,7 +58,7 @@ private struct RunsView: View {
                     ScrollView { list.measured { tall = $0 > FitHeight.panel } }
                         .scrollBounceBehavior(.basedOnSize)
                         // Something opening would flash the scroll bar while the panel grows to fit it.
-                        .scrollIndicators(tall ? .automatic : .never)
+                        .slimScrollBar(shown: tall)
                         .onChange(of: expanded) { reveal(in: scroll) }
                 }
             }
@@ -357,7 +357,7 @@ private struct ActiveRow: View {
 
     var body: some View {
         RowButton(
-            url: run.url, isOpen: $isOpen,
+            url: run.url, host: run.host, isOpen: $isOpen,
             label: "\(run.statusText), \(step), \(run.repo), \(run.branch), \(run.workflow)", filled: true
         ) {
             if run.isRunning {
@@ -381,15 +381,23 @@ private struct ActiveRow: View {
                 }
             }
             .font(.caption).padding(.top, 4)
-            if run.isRunning {
+            // Woodpecker doesn't tell how far it is: a bar would be a guess.
+            if run.isRunning, run.host == .github {
                 ProgressView(value: progress?.drawn ?? 0).progressViewStyle(.linear).tint(tint).controlSize(.small)
             }
-            Text(([run.workflow] + (progress?.machines ?? [])).joined(separator: " · "))
+            Text(([run.workflow] + run.places(progress)).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         } details: {
             RunDetailsView(run: run, progress: progress)
         }
         .animation(reduceMotion ? nil : .smooth, value: progress)
+    }
+}
+
+extension Run {
+    /// Where it runs: GitHub's machines have a name.
+    fileprivate func places(_ progress: RunProgress?) -> [String] {
+        host == .woodpecker ? ["Woodpecker"] : progress?.machines ?? []
     }
 }
 
@@ -399,7 +407,7 @@ private struct FinishedRow: View {
 
     var body: some View {
         RowButton(
-            url: run.url, isOpen: $isOpen,
+            url: run.url, host: run.host, isOpen: $isOpen,
             label: "\(run.statusText), \(run.repo), \(run.branch), \(run.workflow)", filled: false
         ) {
             Image(systemName: symbol).foregroundStyle(color)
@@ -410,7 +418,7 @@ private struct FinishedRow: View {
                 }
             }
             Text(run.branch).font(.callout).lineLimit(isOpen ? 3 : 1).truncationMode(.middle)
-            Text(([run.statusText, run.workflow] + (progress?.machines ?? [])).joined(separator: " · "))
+            Text(([run.statusText, run.workflow] + run.places(progress)).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         } details: {
             RunDetailsView(run: run, progress: progress)
@@ -452,6 +460,7 @@ private struct RowTitle<Time: View>: View {
 private struct RowButton<Icon: View, Content: View, Details: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let url: URL
+    var host = Run.Host.github
     @Binding var isOpen: Bool
     let label: String
     let filled: Bool
@@ -461,6 +470,7 @@ private struct RowButton<Icon: View, Content: View, Details: View>: View {
     @ViewBuilder let content: Content
     @ViewBuilder let details: Details
     @State private var hover = false
+    private var place: String { host == .github ? "no GitHub" : "no Woodpecker" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -476,13 +486,13 @@ private struct RowButton<Icon: View, Content: View, Details: View>: View {
                 .contentShape(.rect)
             }
             .buttonStyle(RowPress())
-            .help(isOpen ? "Fechar os detalhes" : "Ver os detalhes. Com ⌘, abre no GitHub")
+            .help(isOpen ? "Fechar os detalhes" : "Ver os detalhes. Com ⌘, abre \(place)")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityValue(isOpen ? "aberto" : "fechado")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, toggle)
-            .accessibilityAction(named: "Abrir no GitHub") { openRun(url) }
+            .accessibilityAction(named: "Abrir \(place)") { openRun(url) }
             if isOpen {
                 VStack(alignment: .leading, spacing: 10) {
                     details
@@ -491,9 +501,9 @@ private struct RowButton<Icon: View, Content: View, Details: View>: View {
                             openRun(url)
                         } label: {
                             Label {
-                                Text("Abrir no GitHub")
+                                Text("Abrir \(place)")
                             } icon: {
-                                GitHubMark()
+                                if host == .github { GitHubMark() } else { Image(systemName: "arrow.up.forward") }
                             }
                         }
                         if let clip { CopyButton(text: clip) }

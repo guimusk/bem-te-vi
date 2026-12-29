@@ -20,6 +20,7 @@ open -n "dist/Bem-te-vi (debug).app" --args -demo running
 | --- | --- |
 | `idle` | Nothing running (any other name does the same) |
 | `running` | A run under way and another in the queue |
+| `woodpecker` | Runs of Woodpecker, which has no steps to show |
 | `finishing` | A run that ends 10 seconds after opening |
 | `failed` | The last run failed |
 | `sing` | A teammate merges, and the bird sings, within a minute or so |

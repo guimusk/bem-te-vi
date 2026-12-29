@@ -4,7 +4,9 @@ import Observation
 @MainActor @Observable
 public final class Monitor {
     struct RepoState {
-        var runs: [Run]?
+        var actions: [Run]?
+        var pipelines = Pipelines()
+        var runs: [Run] { (actions ?? []) + pipelines.runs }
         var etag: String?
         var lastRead: Date?
         var failures = 0
@@ -127,6 +129,7 @@ public final class Monitor {
             }
             for await (repo, result) in group { await apply(result, to: repo, now: now) }
         }
+        await readPipelines(of: due, now: now)
         if pausedUntil == nil, let rate, rate.remaining < Rules.reserve, rate.reset > now {
             pausedUntil = rate.reset.addingTimeInterval(2)
         }
@@ -140,12 +143,12 @@ public final class Monitor {
         case .success(let reply):
             note(reply.rate)
             if let page = reply.value {
-                let extra = await missing(from: page, in: state.runs, repo: repo, now: now)
+                let extra = await missing(from: page, in: state.actions, repo: repo, now: now)
                 // The repository may have been removed from the list during that request.
                 guard repos.contains(repo) else { return }
                 let runs = page + extra
-                let changes = Rules.changes(from: state.runs, lastRead: state.lastRead, to: runs, now: now)
-                state.runs = runs
+                let changes = Rules.changes(from: state.actions, lastRead: state.lastRead, to: runs, now: now)
+                state.actions = runs
                 // With a run outside the page, the page's "nothing changed" would hide that run's end.
                 state.etag = extra.contains { !$0.isFinished } ? nil : reply.etag
                 changes.forEach(onChange)
@@ -161,8 +164,7 @@ public final class Monitor {
                 state.failures += 1
             }
         }
-        let busy = state.runs?.contains(where: \.isBusy) == true
-        let normal = Rules.interval(busy: busy, rate: rate, now: now)
+        let normal = Rules.interval(busy: state.runs.contains(where: \.isBusy), rate: rate, now: now)
         // A lasting error waits longer each time, up to 5 minutes.
         let wait = state.failures > 2 ? min(300, normal * Double(state.failures)) : normal
         state.due = now.addingTimeInterval(wait)
@@ -194,6 +196,58 @@ public final class Monitor {
         return found
     }
 
+    /// The runs of Woodpecker, from the status of the commits. A failure here is not reported: the same server has just
+    /// answered, or not, about GitHub Actions.
+    private func readPipelines(of due: [String], now: Date) async {
+        for repo in due {
+            // One request at a time, as GitHub recommends.
+            guard pausedUntil == nil, states[repo]?.error == nil, var known = states[repo]?.pipelines else { continue }
+            var changes: [Change] = []
+            do {
+                let reply = try await source.heads(repo: repo, etag: known.etag)
+                note(reply.rate)
+                if let heads = reply.value { (known.heads, known.etag) = (heads, reply.etag) }
+                for head in known.due(now: now) {
+                    let old = known.commits[head.commit]
+                    let reply = try await source.statuses(repo: repo, commit: head.commit, etag: old?.etag)
+                    note(reply.rate)
+                    var commit = old ?? Pipelines.Commit(head: head, etag: nil, title: nil, lastRead: now)
+                    if let rows = reply.value {
+                        func runs() -> [Run] {
+                            Woodpecker.runs(rows, of: head, repo: repo, title: commit.title)
+                        }
+                        commit.runs = runs()
+                        if commit.title == nil, !commit.runs.isEmpty {
+                            // It helps, but nothing depends on it.
+                            commit.title = try? await source.title(repo: repo, commit: head.commit, by: nil)
+                            commit.runs = runs()
+                        }
+                        commit.etag = reply.etag
+                        commit.runs.removeAll { Woodpecker.isLost($0, now: now) }
+                        // A commit that has just arrived had no runs before.
+                        changes += Rules.changes(
+                            from: old?.runs ?? (known.lastRead == nil ? nil : []),
+                            lastRead: old?.lastRead ?? known.lastRead, to: commit.runs, now: now)
+                    }
+                    commit.runs.removeAll { Woodpecker.isLost($0, now: now) }
+                    commit.lastRead = now
+                    known.commits[head.commit] = commit
+                }
+                known.lastRead = now
+            } catch FetchError.rateLimited(let until) {
+                pause(until: until, now: now)
+            } catch {}
+            known.trim()
+            // The repository may have been removed from the list during the requests.
+            guard repos.contains(repo), states[repo] != nil else { continue }
+            states[repo]?.pipelines = known
+            if known.runs.contains(where: \.isBusy), let next = states[repo]?.due {
+                states[repo]?.due = min(next, now.addingTimeInterval(Rules.interval(busy: true, rate: rate, now: now)))
+            }
+            changes.forEach(onChange)
+        }
+    }
+
     /// Running runs have their steps read along with their repository.
     /// The others, only when their status changes: enough to know the machine.
     private func readProgress(of due: [String], now: Date) async {
@@ -201,6 +255,9 @@ public final class Monitor {
         progress = progress.filter { ids.contains($0.key) }
         progressStage = progressStage.filter { ids.contains($0.key) }
         guard pausedUntil == nil else { return }
+        // Woodpecker tells GitHub nothing about its steps.
+        let active = active.filter { $0.host == .github }
+        let finished = finished.filter { $0.host == .github }
         let live = active.prefix(Self.activeLimit).filter { $0.isRunning && due.contains($0.repo) }
         let changed = (active + finished.prefix(Self.recentLimit)).filter { progressStage[$0.id] != $0.status }
         let source = source
