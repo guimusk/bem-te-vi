@@ -11,6 +11,8 @@ public struct Run: Decodable, Sendable, Equatable, Identifiable {
     public let startedAt: Date
     public let updatedAt: Date
     public let url: URL
+    /// The commit or pull request it runs for, who caused it and how.
+    public let title: String?, who: String?, event: String?
     public var repo: String = ""
 
     /// Re-running keeps the id and raises the attempt: each attempt counts as a run.
@@ -26,7 +28,10 @@ public struct Run: Decodable, Sendable, Equatable, Identifiable {
         case startedAt = "run_started_at"
         case updatedAt = "updated_at"
         case url = "html_url"
+        case title = "display_title"
+        case actor, event
     }
+    private struct Actor: Decodable { let login: String }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -41,11 +46,15 @@ public struct Run: Decodable, Sendable, Equatable, Identifiable {
             ?? c.decode(Date.self, forKey: .createdAt)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
         url = try c.decode(URL.self, forKey: .url)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        who = try c.decodeIfPresent(Actor.self, forKey: .actor)?.login
+        event = try c.decodeIfPresent(String.self, forKey: .event)
     }
 
     public init(
         runID: Int64, repo: String, workflow: String, branch: String, status: String,
-        conclusion: String? = nil, attempt: Int = 1, startedAt: Date, updatedAt: Date, url: URL
+        conclusion: String? = nil, attempt: Int = 1, startedAt: Date, updatedAt: Date, url: URL,
+        title: String? = nil, who: String? = nil, event: String? = nil
     ) {
         self.runID = runID
         self.repo = repo
@@ -57,6 +66,9 @@ public struct Run: Decodable, Sendable, Equatable, Identifiable {
         self.startedAt = startedAt
         self.updatedAt = updatedAt
         self.url = url
+        self.title = title
+        self.who = who
+        self.event = event
     }
 
     public var isFinished: Bool { status == "completed" }
@@ -66,15 +78,32 @@ public struct Run: Decodable, Sendable, Equatable, Identifiable {
     public var isRunning: Bool { status == "in_progress" }
     public var duration: TimeInterval { max(0, updatedAt.timeIntervalSince(startedAt)) }
 
-    public var outcome: Outcome {
-        switch conclusion {
-        case "success": .success
-        case "failure", "timed_out", "startup_failure": .failure
-        case "cancelled": .cancelled
-        default: .other
+    public var outcome: Outcome { Outcome(conclusion) }
+    public enum Outcome: Sendable {
+        case success, failure, cancelled, other
+        init(_ conclusion: String?) {
+            self =
+                switch conclusion {
+                case "success": .success
+                case "failure", "timed_out", "startup_failure": .failure
+                case "cancelled": .cancelled
+                default: .other
+                }
         }
     }
-    public enum Outcome: Sendable { case success, failure, cancelled, other }
+
+    /// What made it run, in the person's words. Nil when it says nothing more than the title does.
+    public var cause: String? {
+        switch event {
+        case "schedule": "agendada"
+        case "workflow_dispatch": "iniciada à mão"
+        case "pull_request", "pull_request_target": "por um PR"
+        case "push": "por um commit"
+        case "merge_group": "pela fila de merge"
+        case "release": "por um lançamento"
+        default: nil
+        }
+    }
 
     public var statusText: String {
         if !isFinished { return isRunning ? "Rodando" : isWaitingApproval ? "Esperando aprovação" : "Na fila" }
@@ -95,22 +124,76 @@ struct RunsPage: Decodable {
     enum CodingKeys: String, CodingKey { case runs = "workflow_runs" }
 }
 struct JobsPage: Decodable {
-    struct Job: Decodable { let status: String?, labels: [String]?, steps: [Step]? }
-    struct Step: Decodable { let name: String, status: String }
+    struct Job: Decodable {
+        let name: String?, status: String?, conclusion: String?, labels: [String]?, steps: [Step]?
+        let startedAt: Date?, completedAt: Date?
+        enum CodingKeys: String, CodingKey {
+            case name, status, conclusion, labels, steps
+            case startedAt = "started_at"
+            case completedAt = "completed_at"
+        }
+    }
+    struct Step: Decodable { let name: String, status: String, conclusion: String? }
     let jobs: [Job]
+}
+
+/// One of the machines' tasks inside a run.
+public struct Job: Sendable, Equatable {
+    public let name: String, status: String, outcome: Run.Outcome, isSkipped: Bool
+    public let startedAt: Date?, completedAt: Date?
+    /// The step it is at or, if it failed, the one where it stopped.
+    public let step: String?
+
+    public var isFinished: Bool { status == "completed" }
+    public var isRunning: Bool { status == "in_progress" }
+    /// How long it took, or has been taking.
+    public func duration(now: Date) -> TimeInterval? {
+        guard let startedAt, !isSkipped, isFinished || isRunning else { return nil }
+        return max(0, (completedAt ?? now).timeIntervalSince(startedAt))
+    }
+
+    public init(
+        name: String, status: String, conclusion: String? = nil, startedAt: Date? = nil, completedAt: Date? = nil,
+        step: String? = nil
+    ) {
+        self.name = name
+        self.status = status
+        outcome = Run.Outcome(conclusion)
+        isSkipped = conclusion == "skipped"
+        self.startedAt = startedAt
+        self.completedAt = completedAt
+        self.step = step
+    }
+
+    /// The failed ones first, then the ones still going, then the rest in GitHub's order.
+    public static func ordered(_ jobs: [Job]) -> [Job] {
+        let failed = jobs.filter { $0.isFinished && $0.outcome == .failure }
+        let going = jobs.filter { !$0.isFinished }
+        return failed + going + jobs.filter { $0.isFinished && $0.outcome != .failure }
+    }
+
+    init(_ row: JobsPage.Job) {
+        let steps = row.steps ?? []
+        let step = steps.first { $0.status == "in_progress" } ?? steps.first { Run.Outcome($0.conclusion) == .failure }
+        self.init(
+            name: row.name ?? "sem nome", status: row.status ?? "queued", conclusion: row.conclusion,
+            startedAt: row.startedAt, completedAt: row.completedAt, step: step.map { Words.step($0.name) })
+    }
 }
 
 /// What a run is doing: on which machine, at which step and how many are done.
 public struct RunProgress: Sendable, Equatable {
     public var machines: [String], step: String?, done: Int, total: Int
+    public var jobs: [Job]
     /// The furthest this run has been. A job that starts later adds steps, and the bar shouldn't go back.
     var reached = 0.0
 
-    public init(machines: [String], step: String? = nil, done: Int = 0, total: Int = 0) {
+    public init(machines: [String], step: String? = nil, done: Int = 0, total: Int = 0, jobs: [Job] = []) {
         self.machines = machines
         self.step = step
         self.done = done
         self.total = total
+        self.jobs = jobs
     }
 
     init(_ page: JobsPage) {
@@ -119,6 +202,7 @@ public struct RunProgress: Sendable, Equatable {
         step = steps.first { $0.status == "in_progress" }.map { Words.step($0.name) }
         done = steps.count { $0.status == "completed" }
         total = steps.count
+        jobs = page.jobs.map(Job.init)
     }
 
     /// What the drawings use: never full while it runs.

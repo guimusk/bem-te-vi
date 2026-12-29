@@ -8,12 +8,14 @@ public struct TeamEvent: Sendable, Equatable, Identifiable {
     public let branch: String
     /// The last commit, if there is one: used to fetch the title.
     public let commit: String?
+    /// Where the branch was before, if the new commits simply follow it.
+    public let before: String?
     public var title: String?
     public let url: URL
 
     public init(
         id: String, repo: String, who: String, kind: Kind, date: Date, branch: String, commit: String?,
-        title: String? = nil, url: URL
+        before: String? = nil, title: String? = nil, url: URL
     ) {
         self.id = id
         self.repo = repo
@@ -22,6 +24,7 @@ public struct TeamEvent: Sendable, Equatable, Identifiable {
         self.date = date
         self.branch = branch
         self.commit = commit
+        self.before = before
         self.title = title
         self.url = url
     }
@@ -43,9 +46,9 @@ public struct TeamEvent: Sendable, Equatable, Identifiable {
 /// A row of `/repos/{owner}/{repo}/activity`.
 struct ActivityRow: Decodable, Sendable {
     struct Actor: Decodable, Sendable { let login: String, type: String? }
-    let id: Int64, after: String, ref: String, timestamp: Date, type: String, actor: Actor?
+    let id: Int64, before: String?, after: String, ref: String, timestamp: Date, type: String, actor: Actor?
     enum CodingKeys: String, CodingKey {
-        case id, after, ref, timestamp
+        case id, before, after, ref, timestamp
         case type = "activity_type"
         case actor
     }
@@ -69,7 +72,7 @@ struct ActivityRow: Decodable, Sendable {
         guard let url = URL(string: "https://github.com/\(repo)/commit/\(after)") else { return nil }
         return TeamEvent(
             id: "a\(id)", repo: repo, who: queue ? "Fila de merge" : actor.login, kind: kind, date: timestamp,
-            branch: branch, commit: after, url: url)
+            branch: branch, commit: after, before: kind == .push || kind == .merge ? before : nil, url: url)
     }
 }
 

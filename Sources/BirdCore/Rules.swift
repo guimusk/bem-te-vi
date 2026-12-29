@@ -192,6 +192,17 @@ public enum Words {
         text.count <= limit ? text : text.prefix(limit - 1).trimmingCharacters(in: .whitespaces) + "…"
     }
 
+    public static func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+
+    /// "hoje às 10:55" or "29/12 às 10:55".
+    public static func moment(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.day, .month], from: date)
+        let day =
+            calendar.isDate(date, inSameDayAs: now)
+            ? "hoje" : String(format: "%02d/%02d", parts.day ?? 0, parts.month ?? 0)
+        return "\(day) às \(clock(date))"
+    }
+
     public static func clock(_ date: Date) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Locale(identifier: "pt_BR")))
     }

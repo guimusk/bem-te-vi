@@ -71,7 +71,9 @@ back. One click shows who did what, and what is running on GitHub Actions.
 
 **GitHub Actions**
 - What is running and queued, with the current step, how many are done, the time and the machine.
-- The last runs that finished, with the result and how long they took. Click any of them to open it.
+- The last runs that finished, with the result and how long they took.
+- Click any item to open its details in place: the message, commits and files of what a teammate did, or each
+  job of a run and the step where it failed. From there, one button opens it on GitHub (⌘-click goes straight).
 - The menu bar icon shows how far each run is and, for a few seconds, how it ended.
 - Notifications when a run finishes and, if you want, when it starts.
 - When it can't read GitHub, it says so instead of claiming that nothing is running.
@@ -128,6 +130,7 @@ bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar.
   memory and sends it only to GitHub.
 - **It lists your repositories only when you open Projetos**, to let you pick. That list is held in
   memory and never saved.
+- **It reads the details of a commit or pull request only when you open one.** They are held in memory too.
 - **It keeps almost nothing.** The projects you follow and your settings stay in the app's
   preferences on this Mac. What the team did is held in memory and gone when you quit.
 - **It isn't for watching people.** There are no rankings, reports per person or "last seen".
@@ -189,11 +192,13 @@ Sources/BirdCore/        What the app knows, without any interface
   Monitor.swift          Follows GitHub Actions
   TeamMonitor.swift      Follows what the team pushes
   Team.swift             What counts as news, and when the bird sings
+  Details.swift          What is behind a news item, read when it is opened
   Rules.swift            What changed between two reads, how often to read, and wording
 Sources/BemTeVi/         The app
   App.swift              Entry point, settings and what to announce
   StatusItem.swift       The menu bar icon
   PanelView.swift        The panel
+  DetailsView.swift      What an open item shows
   ProjectsView.swift     Where the projects are picked
   SettingsView.swift     The settings
   BarStylePicker.swift   The choice of icon style

@@ -136,9 +136,10 @@ final class FakeSource: RunsSource, @unchecked Sendable {
             {"name":"Run actions/setup-node@49","status":"in_progress"},{"name":"Tests","status":"pending"}]},{"status":"queued"}]}
             """
         let reply: Reply<JobsPage> = try GitHubClient.read(http(200), Data(json.utf8))
-        #expect(
-            RunProgress(try #require(reply.value))
-                == RunProgress(machines: ["a", "b"], step: "setup-node", done: 2, total: 4))
+        var progress = RunProgress(try #require(reply.value))
+        #expect(progress.jobs.map(\.status) == ["completed", "in_progress", "queued"])
+        progress.jobs = []
+        #expect(progress == RunProgress(machines: ["a", "b"], step: "setup-node", done: 2, total: 4))
     }
     @Test func mapsErrors() {
         #expect(error(401) == .unauthorized)
