@@ -4,28 +4,21 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    let openProjects: () -> Void
     let close: () -> Void
-    @State private var newRepo = ""
-    @State private var repoError: String?
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Button("Voltar", systemImage: "chevron.left", action: close).buttonStyle(.borderless)
-                Spacer()
-                Text("Ajustes").font(.headline)
-                Spacer()
-                Button("Voltar", systemImage: "chevron.left") {}.buttonStyle(.borderless).hidden()
-            }
-            // A long list of repositories scrolls; the way back stays in sight.
+            PageTitle("Ajustes", close: close)
+            // On a small screen the options scroll; the way back stays in sight.
             FitHeight(limit: FitHeight.panel) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        projects
                         options
                         BarStylePicker(selection: Bindable(model).barStyle)
-                        repositories
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -69,41 +62,28 @@ struct SettingsView: View {
         }
     }
 
-    private var repositories: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Repositórios").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            ForEach(model.monitor.repos, id: \.self) { repo in
-                HStack {
-                    Text(repo).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Remover \(repo)", systemImage: "minus.circle") {
-                        model.setRepos(model.monitor.repos.filter { $0 != repo })
-                    }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Remover da lista")
+    private var projects: some View {
+        Button(action: openProjects) {
+            HStack(spacing: 10) {
+                Image(systemName: "folder").foregroundStyle(.secondary).frame(width: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Projetos").fontWeight(.medium)
+                    Text("Quais acompanhar e o que avisar de cada um").font(.caption)
+                        .foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 8)
+                Text("\(model.follows.count)").monospacedDigit().foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
-            HStack {
-                TextField("dono/nome ou link do repositório", text: $newRepo).textFieldStyle(.roundedBorder)
-                    .onSubmit(add)
-                Button("Adicionar", action: add).disabled(newRepo.isEmpty)
-            }
-            .padding(.top, 4)
-            if let repoError { Text(repoError).font(.caption).foregroundStyle(.red) }
+            .padding(10)
+            .contentShape(.rect)
+            .background(.quinary, in: .rect(cornerRadius: 10, style: .continuous))
         }
-    }
-
-    private func add() {
-        guard let name = Rules.repoName(newRepo) else {
-            repoError = "Use dono/nome ou o link do GitHub."
-            return
-        }
-        guard !model.monitor.repos.contains(where: { $0.lowercased() == name.lowercased() }) else {
-            repoError = "Esse repositório já está na lista."
-            return
-        }
-        model.setRepos(model.monitor.repos + [name])
-        newRepo = ""
-        repoError = nil
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Projetos, \(model.follows.count) na lista")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, openProjects)
     }
 
     private func setOpenAtLogin(_ on: Bool) {
@@ -114,5 +94,24 @@ struct SettingsView: View {
             loginError = "O macOS não deixou mudar: \(error.localizedDescription)"
         }
         openAtLogin = SMAppService.mainApp.status == .enabled
+    }
+}
+
+/// The title of a page, with the way back.
+struct PageTitle: View {
+    let text: String, close: () -> Void
+    init(_ text: String, close: @escaping () -> Void) {
+        self.text = text
+        self.close = close
+    }
+
+    var body: some View {
+        HStack {
+            Button("Voltar", systemImage: "chevron.left", action: close).buttonStyle(.borderless)
+            Spacer()
+            Text(text).font(.headline).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button("Voltar", systemImage: "chevron.left") {}.buttonStyle(.borderless).hidden()
+        }
     }
 }

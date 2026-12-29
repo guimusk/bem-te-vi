@@ -34,7 +34,8 @@ More options, in any combination:
 | --- | --- |
 | `-teamSound NO` | The bird moves without a sound |
 | `-panel light`, `-panel dark` | Opens the panel in a loose window. `-panel bar` clicks the icon |
-| `-settings YES` | Starts on the settings |
+| `-page settings`, `-page projects` | Starts on that page |
+| `-tab reach`, `-search text`, `-expanded aurora/aurora-web` | With `-page projects`, what is open in it |
 | `-snapshot file.png -wait 3` | With `-panel`, saves a picture of it after 3 seconds and quits |
 | `-icons file.png` | Draws the menu bar icon in its four styles and several situations |
 | `-listeners file.txt` | Lists the apps using the microphone, to check the silence in calls |

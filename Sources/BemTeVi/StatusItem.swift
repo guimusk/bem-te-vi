@@ -89,7 +89,11 @@ final class StatusItem: NSObject {
     private func situation() -> (BarScene, String) {
         let monitor = model.monitor
         let icon = monitor.icon
-        guard !monitor.repos.isEmpty else { return (BarScene(), "Nenhum repositório na lista") }
+        guard !model.follows.isEmpty else { return (BarScene(), "Nenhum projeto na lista") }
+        guard !monitor.repos.isEmpty else {
+            if model.notice?.blind == true { return (BarScene(mark: .unknown), "Situação desconhecida") }
+            return (BarScene(), "De olho na equipe")
+        }
         let ended = model.ended
         // A result that has just arrived is shown even if another repository can't be read.
         if ended.isEmpty || monitor.notice?.blind == true {

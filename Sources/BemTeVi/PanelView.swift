@@ -2,30 +2,38 @@ import BirdCore
 import SwiftUI
 
 struct PanelView: View {
-    @Environment(AppModel.self) private var model
+    enum Page: String { case runs, settings, projects }
+
     #if DEBUG
-    @State private var settings = UserDefaults.standard.bool(forKey: "settings")
+    @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .runs
     #else
-    @State private var settings = false
+    @State private var page = Page.runs
     #endif
+    /// Where the way back from the projects leads.
+    @State private var before = Page.runs
 
     var body: some View {
         Group {
-            if settings {
-                SettingsView(close: { settings = false })
-            } else {
-                RunsView(openSettings: { settings = true })
+            switch page {
+            case .runs: RunsView(open: open)
+            case .settings: SettingsView(openProjects: { open(.projects) }, close: { page = .runs })
+            case .projects: ProjectsView(close: { page = before })
             }
         }
         .frame(width: 380)
-        .onDisappear { settings = false }
+        .onDisappear { page = .runs }
+    }
+
+    private func open(_ next: Page) {
+        before = page
+        page = next
     }
 }
 
 private struct RunsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let openSettings: () -> Void
+    let open: (PanelView.Page) -> Void
 
     var body: some View {
         let monitor = model.monitor
@@ -44,9 +52,9 @@ private struct RunsView: View {
     private var list: some View {
         let monitor = model.monitor
         return VStack(alignment: .leading, spacing: 0) {
-            if monitor.repos.isEmpty {
-                StartView(openSettings: openSettings)
-            } else if let notice = monitor.notice {
+            if model.follows.isEmpty {
+                StartView(choose: { open(.projects) })
+            } else if let notice = model.notice {
                 NoticeView(notice: notice)
             }
 
@@ -55,9 +63,9 @@ private struct RunsView: View {
 
             let active = monitor.active
             if !active.isEmpty {
-                SectionTitle(monitor.notice?.blind == true ? "Estava rodando na última leitura" : "Rodando e na fila")
+                SectionTitle(model.notice?.blind == true ? "Estava rodando na última leitura" : "Rodando e na fila")
                 ForEach(active.prefix(Monitor.activeLimit)) { run in
-                    ActiveRow(run: run, progress: monitor.progress[run.id], live: monitor.notice?.blind != true)
+                    ActiveRow(run: run, progress: monitor.progress[run.id], live: model.notice?.blind != true)
                         .transition(.blurReplace)
                 }
                 if active.count > Monitor.activeLimit {
@@ -83,7 +91,7 @@ private struct RunsView: View {
             BirdView()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).contentTransition(.numericText())
-                if let read = model.monitor.lastRead {
+                if let read = model.lastRead {
                     Text("Lido às \(Words.clock(read))").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -94,8 +102,11 @@ private struct RunsView: View {
 
     private var title: String {
         switch model.monitor.icon {
+        case _ where model.follows.isEmpty: "Vamos começar"
+        case _ where model.monitor.repos.isEmpty:
+            model.notice?.blind == true
+                ? "Situação desconhecida" : model.lastRead == nil ? "Lendo o GitHub…" : "De olho na equipe"
         case .loading: "Lendo o GitHub…"
-        case .unknown where model.monitor.repos.isEmpty: "Vamos começar"
         case .unknown: "Situação desconhecida"
         case .idle, .failed: "Nada rodando"
         case .busy(let count):
@@ -112,8 +123,9 @@ private struct RunsView: View {
                 model.monitor.refresh()
                 model.team.refresh()
             }
-            .disabled(model.monitor.repos.isEmpty)
-            Button("Ajustes", systemImage: "gearshape", action: openSettings)
+            .disabled(model.follows.isEmpty)
+            Button("Projetos", systemImage: "folder") { open(.projects) }
+            Button("Ajustes", systemImage: "gearshape") { open(.settings) }
             Spacer()
             Button("Sair") { NSApp.terminate(nil) }
         }
@@ -142,14 +154,14 @@ struct FitHeight: Layout {
 
 /// The first time the app opens: there is no project to follow yet.
 private struct StartView: View {
-    let openSettings: () -> Void
+    let choose: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Diga quais projetos acompanhar. Quando um colega subir algo neles, o bem-te-vi canta.")
+            Text("Escolha quais projetos acompanhar. Quando um colega subir algo neles, o bem-te-vi canta.")
             Text("O app usa a conta do GitHub que já está no seu Terminal, pelo programa gh.").font(.callout)
                 .foregroundStyle(.secondary)
-            Button("Adicionar projeto", action: openSettings).buttonStyle(.borderedProminent)
+            Button("Escolher projetos", action: choose).buttonStyle(.borderedProminent)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -203,7 +215,7 @@ private struct SectionTitle: View {
     }
 }
 
-private struct NoticeView: View {
+struct NoticeView: View {
     let notice: Notice
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {

@@ -14,6 +14,72 @@ public struct Notice: Equatable, Sendable {
     public let symbol: String, title: String, detail: String
     /// True when the app doesn't know the current situation, so it can't claim that nothing is running.
     public let blind: Bool
+
+    /// What is wrong with the reads, if anything: the worst first. `broken` are the ones that fail among `total`.
+    static func reading(
+        _ broken: [(repo: String, error: FetchError)], of total: Int, online: Bool, pausedUntil: Date?,
+        rate: RateInfo?, now: Date = .now
+    ) -> Notice? {
+        let unknown = "Não dá para saber o que está acontecendo agora."
+        if !online { return Notice(symbol: "wifi.slash", title: "Sem internet", detail: unknown, blind: true) }
+        if let pausedUntil {
+            return Notice(
+                symbol: "hourglass", title: "Limite de consultas do GitHub no fim",
+                detail: "Volto a consultar às \(Words.clock(pausedUntil)).", blind: true)
+        }
+        let errors = broken.map(\.error)
+        if let login = errors.lazy.compactMap(Notice.login).first { return login }
+        if !errors.isEmpty, errors.count == total {
+            let offline = errors.allSatisfy { $0 == .offline }
+            return Notice(
+                symbol: offline ? "wifi.slash" : "exclamationmark.icloud",
+                title: offline ? "Sem internet" : "O GitHub não respondeu", detail: unknown, blind: true)
+        }
+        if !broken.isEmpty {
+            let names = broken.map { $0.repo.split(separator: "/").last.map(String.init) ?? $0.repo }
+            let access = errors.allSatisfy { $0 == .notFound || $0 == .forbidden }
+            return Notice(
+                symbol: "exclamationmark.triangle", title: "Não consegui ler: \(names.joined(separator: ", "))",
+                detail: access ? "Confira o nome e se a sua conta tem acesso." : "Tento de novo sozinho.", blind: false)
+        }
+        if let rate, Rules.isLow(rate, now: now) {
+            return Notice(
+                symbol: "gauge.with.dots.needle.0percent", title: "Limite do GitHub quase no fim",
+                detail: "Restam \(rate.remaining) consultas até \(Words.clock(rate.reset)). Vou consultar menos vezes.",
+                blind: false)
+        }
+        return nil
+    }
+
+    /// The person has to fix their login before anything can be read.
+    private static func login(_ error: FetchError) -> Notice? {
+        switch error {
+        case .ghMissing:
+            Notice(
+                symbol: "terminal", title: "Não achei o gh neste Mac",
+                detail: "Instale o gh e entre na sua conta do GitHub.", blind: true)
+        case .ghLoggedOut, .unauthorized:
+            Notice(
+                symbol: "person.crop.circle.badge.exclamationmark", title: "O gh está sem login",
+                detail: "No Terminal, rode: gh auth login", blind: true)
+        default: nil
+        }
+    }
+
+    /// Why the list of projects to pick from couldn't be read.
+    public static func catalog(_ error: FetchError) -> Notice {
+        if case .rateLimited(let until) = error {
+            return Notice(
+                symbol: "hourglass", title: "Limite de consultas do GitHub no fim",
+                detail: "Tente de novo às \(Words.clock(until)).", blind: true)
+        }
+        if let login = login(error) { return login }
+        let offline = error == .offline
+        return Notice(
+            symbol: offline ? "wifi.slash" : "exclamationmark.icloud",
+            title: offline ? "Sem internet" : "O GitHub não respondeu",
+            detail: "Não consegui buscar os seus projetos.", blind: true)
+    }
 }
 
 public enum Rules {
@@ -64,11 +130,17 @@ public enum Rules {
         return lastFailed ? .failed : .idle
     }
 
-    /// Takes "owner/name" or a GitHub link. Nil if it isn't a repository.
+    /// Takes "owner/name" or a GitHub link, of the repository itself or of any page in it. Nil if it isn't one.
     public static func repoName(_ text: String) -> String? {
         var name = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for prefix in ["https://", "http://", "github.com/"] where name.hasPrefix(prefix) {
+        var isLink = false
+        for prefix in ["https://", "http://", "ssh://", "git@", "www.", "github.com/", "github.com:"]
+        where name.lowercased().hasPrefix(prefix) {
             name.removeFirst(prefix.count)
+            isLink = prefix.hasPrefix("github.com")
+        }
+        if isLink {
+            name = name.prefix { $0 != "?" && $0 != "#" }.split(separator: "/").prefix(2).joined(separator: "/")
         }
         if name.hasSuffix("/") { name.removeLast() }
         if name.hasSuffix(".git") { name.removeLast(4) }
@@ -94,7 +166,10 @@ public enum Words {
         if s < 60 { return "agora" }
         if s < 3600 { return "há \(s / 60) min" }
         if s < 86400 { return "há \(s / 3600) h" }
-        return s < 172_800 ? "há 1 dia" : "há \(s / 86400) dias"
+        let days = s / 86400
+        if days < 60 { return days == 1 ? "há 1 dia" : "há \(days) dias" }
+        if days < 365 { return "há \(days / 30) meses" }
+        return days < 730 ? "há 1 ano" : "há \(days / 365) anos"
     }
 
     /// The step's name without the noise: "Run actions/checkout@11d59…" becomes "checkout".
