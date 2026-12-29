@@ -42,12 +42,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func send(_ run: Run) {
+    func send(_ run: Run, silent: Bool) {
         let content = UNMutableNotificationContent()
         let repo = run.repo.split(separator: "/").last.map(String.init) ?? run.repo
         if run.isFinished {
             content.title = "\(repo): \(run.statusText.lowercased()) em \(Words.duration(run.duration))"
-            if run.outcome == .failure { content.sound = .default }
+            if run.outcome == .failure, !silent { content.sound = .default }
         } else {
             content.title = "\(repo): \(run.isRunning ? "começou a rodar" : "entrou na fila")"
         }
@@ -74,6 +74,19 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             log.error("team notification: \(error.localizedDescription, privacy: .public)")
             return false
         }
+    }
+
+    /// Goes as a team notification, so the bird moves along with it.
+    func sendTest(sings: Bool) async {
+        let content = UNMutableNotificationContent()
+        content.title = "Os avisos estão funcionando"
+        content.body = "É assim que o bem-te-vi conta o que a equipe sobe."
+        content.threadIdentifier = Self.team
+        if sings { content.sound = UNNotificationSound(named: UNNotificationSoundName(Singer.sound)) }
+        do {
+            try await center.add(UNNotificationRequest(identifier: "test", content: content, trigger: nil))
+        } catch { log.error("test notification: \(error.localizedDescription, privacy: .public)") }
+        await check()
     }
 
     private func openSystemSettings() {

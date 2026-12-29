@@ -240,9 +240,18 @@ extension DemoSource {
         Task {
             try? await Task.sleep(for: .seconds(2))
             if look == "bar" { return item.click() }
-            let view = PanelView().environment(model).background(.regularMaterial, in: .rect(cornerRadius: 14))
-                .padding(20)
-                .background(look == "light" ? Color(white: 0.8) : Color(white: 0.2))
+            let tab = UserDefaults.standard.string(forKey: "settings").flatMap(SettingsTab.init)
+            if let tab { model.settingsTab = tab }
+            let view = Group {
+                if tab == nil {
+                    PanelView().background(.regularMaterial, in: .rect(cornerRadius: 14))
+                } else {
+                    SettingsView().clipShape(.rect(cornerRadius: 14))
+                }
+            }
+            .environment(model)
+            .padding(20)
+            .background(look == "light" ? Color(white: 0.8) : Color(white: 0.2))
             let host = NSHostingView(rootView: view)
             let panel = NSPanel(
                 contentRect: NSRect(origin: NSPoint(x: 60, y: 60), size: host.fittingSize),
