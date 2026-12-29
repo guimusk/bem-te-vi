@@ -1,158 +1,23 @@
 // The page's demos. Everything runs on made-up people and projects, and follows the app's own rules and words.
-import { LENGTH, NOTES, REST, SING, face, glyph, pose } from './bird.js';
+import { NOTES, REST, face, glyph, pose } from './bird.js';
 import { BarIcon, STYLES } from './bar.js';
+import { addNews, clock, copyText, mountPanel, paintPanels } from './panel.js';
+import { makeRail } from './rail.js';
+import { STEPS, run } from './run.js';
+import { CUES, hush, perform } from './sounds.js';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector) => document.querySelectorAll(selector);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const seconds = () => performance.now() / 1000;
 
-// Icons of the panel, in the spirit of the system symbols the app uses.
-
-const drawn = (color, inner) =>
-  `<svg class="${color}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"` +
-  ` stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
-const disc = (color, sign) =>
-  drawn(color, `<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="${sign}" stroke="Canvas"/>`);
-const SYMBOLS = {
-  merge: drawn(
-    'merge',
-    '<circle cx="7" cy="5.5" r="2.3"/><circle cx="7" cy="18.5" r="2.3"/><circle cx="17.5" cy="13.5" r="2.3"/>' +
-      '<path d="M7 8v8M7 8c.6 3.4 3.8 5.3 8.2 5.5"/>',
-  ),
-  pull: drawn(
-    'good',
-    '<circle cx="6.5" cy="5.5" r="2.3"/><circle cx="6.5" cy="18.5" r="2.3"/><circle cx="17.5" cy="18.5" r="2.3"/>' +
-      '<path d="M6.5 8v8M17.5 16V9.5a3 3 0 0 0-3-3H11M13.2 4l-2.5 2.5L13.2 9"/>',
-  ),
-  push: drawn('quiet', '<circle cx="12" cy="12" r="9"/><path d="M12 16.5v-9M8.5 11 12 7.5l3.5 3.5"/>'),
-  passed: disc('good', 'm7.5 12.4 3 3 6-6.5'),
-  failed: disc('bad', 'm8.7 8.7 6.6 6.6m0-6.6-6.6 6.6'),
-  queued: disc('wait', 'M12 7v5l3 2'),
-};
-
-// The team's news.
-
-const ACTIONS = { push: 'subiu commit', pull: 'abriu um PR', merge: 'fez merge' };
-let news = [
-  { who: 'joao', kind: 'pull', title: 'Limite de tentativas no login', repo: 'aurora-api', age: 9 },
-  { who: 'gabriel', kind: 'push', title: 'Troca de idioma sem reiniciar', repo: 'aurora-ios', age: 18 },
-  { who: 'davi', kind: 'push', title: 'Corrige link quebrado no guia', repo: 'aurora-docs', age: 42 },
-  { who: 'lia', kind: 'pull', title: 'Botão de compra no celular', repo: 'aurora-web', age: 58 },
-];
-const COMING = [
-  { who: 'lia', kind: 'merge', title: 'Carrinho lembra os itens ao voltar', repo: 'aurora-web' },
-  { who: 'davi', kind: 'pull', title: 'Guia de primeiros passos', repo: 'aurora-docs' },
-  { who: 'joao', kind: 'merge', title: 'Limite de tentativas no login', repo: 'aurora-api' },
-  { who: 'gabriel', kind: 'push', title: 'Animação ao abrir o menu', repo: 'aurora-ios' },
-];
-let arrived = 0;
-
-// The run everybody on the page follows: `moment` goes from 0 to 100.
-
-const STEPS = ['Preparar', 'Dependências', 'Tipos', 'Testes', 'Build'];
-const QUEUE = 10;
-const STEP = 16.4;
-const FAILED_STEP = 3;
-let moment = 40;
-let fails = false;
-let lastFailed = false;
-let playing = !calm.matches;
-
-const end = () => QUEUE + STEP * (fails ? FAILED_STEP + 0.5 : STEPS.length);
-const duration = (value) => {
-  const s = Math.round(value);
-  if (s < 60) return `${s} s`;
-  return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
-};
-const ago = (minutes) => (minutes < 1 ? 'agora' : `há ${minutes} min`);
-
-/** Where the run is, in the words of the panel. */
-function situation() {
-  const past = Math.min(moment, end()) - QUEUE;
-  const time = duration(moment < QUEUE ? moment : past * 3.64);
-  if (moment < 1) return { state: 'idle', done: 0, step: 'Nada rodando', time: '' };
-  if (moment < QUEUE) return { state: 'queued', done: 0, step: 'Na fila', time };
-  if (moment < end()) {
-    const done = Math.floor(past / STEP);
-    return { state: 'running', done, step: STEPS[done], time };
-  }
-  if (fails) return { state: 'failed', done: FAILED_STEP, step: `Falhou em ${STEPS[FAILED_STEP]}`, time };
-  return { state: 'passed', done: STEPS.length, step: 'Passou', time };
-}
-
-// The app's panel, in the opening, in the CI section and under the site's own bar.
-
-const row = (symbol, first, time, lines, extra = '') =>
-  `<div class="row ${extra}">${symbol}<div><div class="sides"><span>${first}</span><time>${time}</time></div>${lines}</div></div>`;
-
-const newsRow = ({ who, kind, title, repo, age }, isNew) =>
-  row(
-    SYMBOLS[kind],
-    `<b>${who}</b> ${ACTIONS[kind]}`,
-    ago(age),
-    `<p>${title}</p><small>${repo}</small>`,
-    isNew ? 'new' : '',
-  );
-
-const finishedRow = (result, repo, branch, time) =>
-  row(
-    SYMBOLS[result],
-    `<b>${repo}</b>`,
-    time,
-    `<p>${branch}</p><small>${result === 'passed' ? 'Passou' : 'Falhou'} · CI · ubuntu-latest</small>`,
-  );
-
-function runRow({ state, done, step, time }) {
-  const arc = (from, to, extra) =>
-    `<circle cx="12" cy="12" r="9" pathLength="100" stroke-width="3.2" transform="rotate(-90 12 12)"` +
-    ` stroke-dasharray="${(to - from) * 100} 100" stroke-dashoffset="${-from * 100}" ${extra}/>`;
-  const share = done / STEPS.length;
-  // The current step stops short of the end: a closed ring means it is over.
-  const current = Math.min(0.94, share + 1 / STEPS.length);
-  const ring = drawn('run', arc(0, 1, 'opacity=".25"') + arc(share, current, 'class="breathe"') + (done ? arc(0, share, '') : ''));
-  const running = state === 'running';
-  const progress = running
-    ? `<span class="count">${done} de ${STEPS.length} etapas</span></div><div class="track"><i style="width:${share * 100}%"></i></div>`
-    : '</div>';
-  return row(
-    running ? ring : SYMBOLS.queued,
-    '<b>aurora-web</b>',
-    time,
-    `<p>feat/carrinho</p><div class="sides"><b>${step}</b>${progress}<small>CI${running ? ' · ubuntu-latest' : ''}</small>`,
-    'job',
-  );
-}
-
-function panel(parts, isNew) {
-  const now = situation();
-  const active = parts.includes('run') && (now.state === 'queued' || now.state === 'running');
-  const ended = parts.includes('run') && (now.state === 'passed' || now.state === 'failed');
-  const title = !active ? 'Nada rodando' : now.state === 'queued' ? '1 na fila' : '1 rodando';
-  const section = (name, rows) => `<small class="title">${name}</small>${rows}`;
-  return (
-    `<div class="top"><svg viewBox="0 0 100 100" aria-hidden="true">${face()}</svg><div><b>${title}</b>` +
-    `<small>Lido às ${clock()}</small></div></div>` +
-    (parts.includes('team') ? section('Equipe', news.map((item, i) => newsRow(item, isNew && !i)).join('')) : '') +
-    (active ? section('Rodando e na fila', runRow(now)) : '') +
-    section(
-      'Últimas terminadas',
-      (ended ? finishedRow(now.state, 'aurora-web', 'feat/carrinho', `${now.time}, agora`) : '') +
-        finishedRow('passed', 'aurora-api', 'main', '3 min 40 s, há 21 min') +
-        (parts === 'run' ? finishedRow('failed', 'aurora-docs', 'fix/link', '1 min 12 s, há 42 min') : ''),
-    ) +
-    '<div class="foot"><span>Atualizar</span><span>Ajustes</span><span>Sair</span></div>'
-  );
-}
-
-const shownPanels = new WeakMap();
-function paintPanels(isNew = false) {
-  for (const place of all('[data-panel]')) {
-    const html = panel(place.dataset.panel, isNew);
-    if (shownPanels.get(place) === html) continue;
-    shownPanels.set(place, html);
-    place.innerHTML = html;
-  }
+let sayTimer = 0;
+/** A few words in passing, at the foot of the window. */
+function say(text) {
+  $('says').textContent = text;
+  $('says').classList.add('on');
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => $('says').classList.remove('on'), 2400);
 }
 
 // The menu bar icon, wherever it shows up. Only what is on the screen is drawn.
@@ -171,15 +36,16 @@ function addIcon(place, scene, itsStyle, { roomy = false } = {}) {
   watcher.observe(place);
 }
 
+let lastFailed = false;
 function liveScene() {
-  const { state, done } = situation();
-  const mark = state === 'idle' && lastFailed ? 'failed' : null;
-  if (state === 'idle') return { runs: [], mark };
-  const run = { id: 'run', done: done / STEPS.length, step: 0 };
-  if (state === 'queued') run.queued = true;
-  else if (state === 'running') run.step = 1 / STEPS.length;
-  else run.end = state;
-  return { runs: [run], mark };
+  const { state, step } = run.now;
+  if (state === 'idle') return { runs: [], mark: lastFailed ? 'failed' : null };
+  const share = 1 / (STEPS.length - 1);
+  const it = { id: 'run', done: Math.max(0, step - 1) * share, step: 0 };
+  if (state === 'queued') it.queued = true;
+  else if (state === 'running') it.step = share;
+  else Object.assign(it, { done: 1, end: state });
+  return { runs: [it], mark: null };
 }
 
 function paintIcons() {
@@ -204,15 +70,6 @@ function paintIcons() {
   }
 }
 
-let lastFrame = 0;
-function tick(ms) {
-  if (!calm.matches && inSight.size && ms - lastFrame > 1000 / 31) {
-    lastFrame = ms;
-    paintIcons();
-  }
-  requestAnimationFrame(tick);
-}
-
 const half = { id: 'a', done: 0.5, step: 1 / 6 };
 const SITUATIONS = [
   ['Nada rodando', [], null],
@@ -225,177 +82,113 @@ const SITUATIONS = [
   ['Sem saber', [], 'unknown'],
 ];
 
-// The run: the timeline, its controls and the notice at the end.
+// The run: the rail, its controls and the notices when it starts and ends.
 
-const stretch = (i) => (i === 0 ? [0, QUEUE] : i <= STEPS.length ? [QUEUE + STEP * (i - 1), STEP] : [92, 8]);
-const COLORS = { passed: 'var(--good)', failed: 'var(--bad)' };
-let before = '';
+const drawRail = makeRail($('rail'));
+let railWidth = 0;
+let before = 'idle';
 let noticeTimer = 0;
 
-function paintRun() {
-  const { state, step, time } = situation();
-  $('step').textContent = step;
+function announce(title) {
+  $('told-title').textContent = title;
+  $('told').classList.add('in-sight');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => $('told').classList.remove('in-sight'), 3600);
+}
+
+function paintRun(now) {
+  const { state, title, time } = run.now;
+  if ($('step').textContent !== title) $('step').textContent = title;
+  $('step').className = { passed: 'good', failed: 'bad' }[state] ?? '';
   $('time').textContent = time;
-  $('moment').value = moment;
-  $('moment').setAttribute('aria-valuetext', step);
-  [...$('stretches').children].forEach(({ firstChild: bar }, i) => {
-    const [start, length] = stretch(i);
-    const reached = state === 'failed' ? end() : moment;
-    bar.style.width = `${Math.min(1, Math.max(0, (reached - start) / length)) * 100}%`;
-    const isCulprit = state !== 'failed' || i === FAILED_STEP + 1;
-    bar.style.background = i === 0 ? 'var(--wait)' : isCulprit ? (COLORS[state] ?? '') : '';
-  });
-  $('play').textContent = playing ? 'Pausar' : 'Tocar';
-  $('passes').setAttribute('aria-pressed', !fails);
-  $('fails').setAttribute('aria-pressed', fails);
+  // While it is held, the handle is where the finger is, and the drawing goes after it.
+  if (!run.held) $('moment').value = run.at;
+  $('moment').setAttribute('aria-valuetext', title);
+  $('play').textContent = run.playing ? 'Pausar' : 'Tocar';
+  $('passes').setAttribute('aria-pressed', !run.fails);
+  $('fails').setAttribute('aria-pressed', run.fails);
+  if (inSight.has($('scene'))) drawRail(railWidth, now, calm.matches);
 
+  if (state === before) return;
   const isOver = state === 'passed' || state === 'failed';
-  if (isOver) lastFailed = fails;
-  if (isOver && before === 'running' && playing) {
-    $('ended-title').textContent = `aurora-web: ${fails ? 'falhou' : 'passou'} em ${time}`;
-    $('ended').classList.add('in-sight');
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => $('ended').classList.remove('in-sight'), 3600);
-  }
+  if (isOver) lastFailed = run.fails;
+  if (isOver && before === 'running' && run.playing) announce(`aurora-web: ${run.fails ? 'falhou' : 'passou'} em ${time}`);
+  if (state === 'running' && before === 'queued' && run.playing) announce('aurora-web: começou a rodar');
   before = state;
-  paintPanels();
-  if (calm.matches) paintIcons();
 }
 
-let rest = 0;
-function advance() {
-  if (!playing || document.hidden) return;
-  // A pause to see the result, and another one with nothing running.
-  if (moment >= end() || moment === 0) {
-    if (++rest < (moment ? 27 : 14)) return;
-    if (moment) fails = !fails;
-  }
-  const isBack = rest && moment;
-  rest = 0;
-  moment = isBack ? 0 : moment + 1;
-  paintRun();
+function goTo(moment) {
+  run.playing = false;
+  run.go(moment);
 }
-
-$('moment').oninput = ({ target }) => {
-  playing = false;
-  moment = Number(target.value);
-  paintRun();
+$('moment').oninput = ({ target }) => goTo(Number(target.value));
+$('moment').onpointerdown = () => (run.held = true);
+for (const name of ['pointerup', 'pointercancel']) addEventListener(name, () => (run.held = false));
+// A tenth at a time is right for a finger and too little for a key.
+$('moment').onkeydown = (event) => {
+  const way = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
+  if (!way) return;
+  event.preventDefault();
+  goTo(Math.min(run.want, run.end) + 2 * way);
 };
 $('play').onclick = () => {
-  playing = !playing;
-  if (playing && moment >= end()) moment = 0;
-  paintRun();
+  run.playing = !run.playing;
+  if (run.playing && run.want >= run.end) run.go(0);
 };
-const choose = (value) => () => {
-  if (moment >= QUEUE + STEP * FAILED_STEP) moment = 58;
-  fails = value;
-  paintRun();
+const choose = (fails) => () => {
+  // Before the tests, where both stories are still the same.
+  run.go(Math.min(run.want, 56));
+  run.fails = fails;
 };
 $('passes').onclick = choose(false);
 $('fails').onclick = choose(true);
 
-// The song: the drawing follows the clock of the sound. Without sound, the clock of the page.
+let last = 0;
+let lastIcons = 0;
+function tick(ms) {
+  requestAnimationFrame(tick);
+  // Without movement, everything changes at once, twice a second.
+  if (calm.matches && ms - last < 500) return;
+  run.tick(Math.min(calm.matches ? 0.5 : 0.1, (ms - last) / 1000));
+  if (calm.matches) run.jump();
+  last = ms;
+  paintRun(ms / 1000);
+  paintPanels();
+  if (ms - lastIcons < 1000 / 31) return;
+  lastIcons = ms;
+  paintIcons();
+}
 
-const words = [...$('song').children];
-let turn = 0;
-let audio;
-let recording;
-let source;
-let volume;
+// The bird and its sounds: in the opening, on the bar and where each sound can be heard.
+
 const isLoud = () => $('sound').getAttribute('aria-pressed') === 'true';
-const within = (promise, ms) => Promise.race([promise, new Promise((_, no) => setTimeout(no, ms))]);
-
-function show(p, isLit) {
+const words = [...$('song').children];
+const drawOpening = (isSong) => (p, t) => {
   $('face').firstElementChild.innerHTML = face(p);
   $('glyph').innerHTML = glyph(p);
-  words.forEach((word, i) => word.classList.toggle('on', isLit(i)));
-}
-const draw = (t) =>
-  show(t <= 0 || t >= LENGTH ? REST : pose(t), (i) => {
-    const since = t - SING - NOTES[i][0];
-    return since > -0.02 && since < NOTES[i][1] + 0.05;
+  words.forEach((word, i) => {
+    const since = t === null ? -1 : t - NOTES[i][0];
+    word.classList.toggle('on', isSong && since > -0.02 && since < NOTES[i][1] + 0.05);
   });
-
-function hush() {
-  if (!source) return;
-  // A short fade: stopping at once would click.
-  volume.gain.setValueAtTime(1, audio.currentTime);
-  volume.gain.linearRampToValueAtTime(0, audio.currentTime + 0.03);
-  source.stop(audio.currentTime + 0.04);
-  source = undefined;
-}
-
-/** Starts the song and returns its clock. The file is only downloaded the first time. */
-async function play(isCurrent) {
-  audio ??= new AudioContext();
-  if (audio.state !== 'running') await within(audio.resume(), 400);
-  recording ??= await within(
-    fetch('/song.wav')
-      .then((answer) => answer.arrayBuffer())
-      .then((data) => audio.decodeAudioData(data)),
-    1500,
-  );
-  if (!isCurrent() || !isLoud()) return null;
-  source = audio.createBufferSource();
-  source.buffer = recording;
-  volume = audio.createGain();
-  source.connect(volume).connect(audio.destination);
-  const start = audio.currentTime + 0.03;
-  source.start(start);
-  return () => audio.currentTime - start - (audio.outputLatency || 0);
-}
-
-async function sing({ silent = false, onStart } = {}) {
-  const mine = ++turn;
-  const isCurrent = () => mine === turn;
-  hush();
-  $('news').classList.remove('in-sight');
-  let clock = null;
-  // Without the sound the bird sings all the same, only silently.
-  if (!silent && isLoud()) clock = await play(isCurrent).catch(() => null);
-  if (!isCurrent()) return;
-  onStart?.();
-
-  const finish = () => {
-    if (!isCurrent()) return;
-    draw(0);
-    setTimeout(() => isCurrent() && $('news').classList.remove('in-sight'), 1600);
-  };
-  if (calm.matches) {
-    show({ turn: 1, open: 1, nod: 0.6, crest: 1, roll: 0, blink: 0 }, () => true);
-    setTimeout(finish, LENGTH * 1000);
-    return;
-  }
-  let start = seconds();
-  const frame = () => {
-    if (!isCurrent()) return;
-    const wall = seconds() - start;
-    let t = clock ? Math.max(0, clock()) : wall;
-    if (clock && t === 0 && wall > 0.6) {
-      // The sound didn't move, as may happen when a call takes over: go on without it.
-      clock = null;
-      start = seconds();
-    }
-    if (t >= LENGTH || wall > LENGTH + 1) return finish();
-    draw(t);
-    requestAnimationFrame(frame);
-  };
-  frame();
-}
+};
+const drawOnBar = (p) => ($('bird').firstElementChild.innerHTML = glyph(p));
 
 function arrive(silent) {
-  const item = { ...COMING[arrived++ % COMING.length], age: 0 };
-  news = [item, ...news.map((old) => ({ ...old, age: old.age + 2 }))].slice(0, 4);
-  paintPanels(true);
-  sing({
-    silent,
+  const { who, kind, title, repo } = addNews();
+  perform(kind, {
+    silent: silent || !isLoud(),
+    draw: drawOpening(kind === 'commit'),
     onStart() {
-      $('news-title').textContent = `${item.who} ${ACTIONS[item.kind]}`;
-      $('news-body').textContent = `${item.title} · ${item.repo}`;
+      const { name } = CUES[kind];
+      $('news-title').textContent = `${who} ${{ Commit: 'subiu commit', Merge: 'fez merge' }[name] ?? 'abriu um PR'}`;
+      $('news-body').textContent = `${title} · ${repo}`;
       $('news').classList.add('in-sight');
+      clearTimeout(newsTimer);
+      newsTimer = setTimeout(() => $('news').classList.remove('in-sight'), 4300);
     },
   });
 }
+let newsTimer = 0;
 
 // Once, without a sound, for who is still at the top of the page.
 const greeting = calm.matches ? 0 : setTimeout(() => !document.hidden && scrollY < 300 && arrive(true), 1800);
@@ -405,41 +198,100 @@ $('push').onclick = () => {
 };
 $('face').onclick = () => {
   clearTimeout(greeting);
-  sing();
+  perform('commit', { silent: !isLoud(), draw: drawOpening(true) });
+};
+$('bird').onclick = () => {
+  clearTimeout(greeting);
+  perform('commit', { draw: drawOnBar });
 };
 $('sound').onclick = () => {
   $('sound').setAttribute('aria-pressed', !isLoud());
   if (!isLoud()) hush();
 };
 
+const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+$('cues').innerHTML = Object.entries(CUES)
+  .map(
+    ([id, { name, does, wave }]) =>
+      `<li><button type="button" data-cue="${id}">${PLAY}<span><b>${name}</b><small>${does}</small></span>` +
+      `<span class="wave" aria-hidden="true">${wave.map((height) => `<i style="height:${height}%"></i>`).join('')}</span></button></li>`,
+  )
+  .join('');
+
+let leaving;
+function hear(id) {
+  const { title, body, seconds: length, length: gesture } = CUES[id];
+  const bars = [...$('cues').querySelectorAll(`[data-cue="${id}"] .wave i`)];
+  perform(id, {
+    draw(p, t) {
+      $('perch').innerHTML = face(p);
+      bars.forEach((bar, i) => bar.classList.toggle('on', t !== null && t < length + 0.15 && i / bars.length < t / length));
+    },
+    onStart() {
+      clearTimeout(leaving);
+      $('heard-title').textContent = title;
+      $('heard-body').textContent = body;
+      $('heard').classList.add('in-sight');
+    },
+    // The short gestures are over before anyone could read the notification.
+    onEnd() {
+      clearTimeout(leaving);
+      leaving = setTimeout(() => $('heard').classList.remove('in-sight'), Math.max(0, 2.4 - gesture) * 1000);
+    },
+  });
+}
+$('cues').onclick = ({ target }) => {
+  const button = target.closest('[data-cue]');
+  if (button) hear(button.dataset.cue);
+};
+
 // The rest of the page.
 
-function clock() {
-  return new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-}
 const paintClocks = () => all('[data-clock]').forEach((place) => (place.textContent = clock()));
 
 const tray = $('tray');
 function openPanel(isOpen) {
   $('drop').hidden = !isOpen;
   tray.setAttribute('aria-expanded', isOpen);
+  paintPanels();
 }
 tray.onclick = () => openPanel($('drop').hidden);
-document.addEventListener('click', ({ target }) => !target.closest('#drop, #tray') && openPanel(false));
+document.addEventListener('pointerdown', ({ target }) => !target.closest('#drop, #tray') && openPanel(false));
 document.addEventListener('keydown', ({ key }) => {
   if (key !== 'Escape' || $('drop').hidden) return;
   openPanel(false);
   tray.focus();
 });
+all('[data-panel]').forEach((box) =>
+  mountPanel(box, {
+    say,
+    open: box.dataset.panel === 'team' ? 'n1' : null,
+    onSettings() {
+      openPanel(false);
+      $('styles').closest('.stage').scrollIntoView({ block: 'center' });
+      $('styles').querySelector(':checked').focus({ preventScroll: true });
+      say('No app, são os Ajustes. Aqui, escolha o seu ícone');
+    },
+  }),
+);
+
+// A highlight on the bar slides to the part being read.
+const links = [...$('links').children];
+function markLink() {
+  const read = links.findLast(({ hash }) => $(hash.slice(1)).getBoundingClientRect().top < innerHeight * 0.4);
+  for (const it of links) it.toggleAttribute('aria-current', it === read);
+  $('links').style.setProperty('--shown', read ? 1 : 0);
+  if (!read) return;
+  $('links').style.setProperty('--x', `${read.offsetLeft}px`);
+  $('links').style.setProperty('--w', `${read.offsetWidth}px`);
+}
+addEventListener('scroll', markLink, { passive: true });
+addEventListener('resize', markLink);
 
 $('copy').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($('commands').textContent);
-    $('copy').textContent = 'Copiado';
-  } catch {
-    getSelection().selectAllChildren($('commands'));
-    $('copy').textContent = 'Selecionado';
-  }
+  const isDone = await copyText($('commands').textContent);
+  if (!isDone) getSelection().selectAllChildren($('commands'));
+  $('copy').textContent = isDone ? 'Copiado' : 'Selecionado';
   setTimeout(() => ($('copy').textContent = 'Copiar'), 1600);
 };
 
@@ -455,9 +307,6 @@ const FILM = [
 $('film').innerHTML = FILM.map(([t, text]) => `<li>${picture(t ? pose(t) : REST)}<p>${text}</p></li>`).join('');
 all('[data-face]').forEach((place) => (place.innerHTML = face()));
 
-const spans = (list) => list.map((text) => `<span>${text}</span>`).join('');
-$('stretches').innerHTML = spans(Array(STEPS.length + 2).fill('<i></i>'));
-$('names').innerHTML = spans(['Fila', ...STEPS, 'Fim']);
 // Five minutes of reads: every 30 seconds, and every 12 from the middle on.
 const reads = [0, 30, 60, 90, 120].map((at) => [at, '']);
 for (let at = 150; at <= 282; at += 12) reads.push([at, 'busy']);
@@ -493,7 +342,16 @@ $('styles').onchange = ({ target }) => pick(target.value);
 pick(style);
 paintClocks();
 setInterval(paintClocks, 15_000);
-draw(0);
-paintRun();
-setInterval(advance, 170);
+drawOpening(false)(REST, null);
+drawOnBar(REST);
+$('perch').innerHTML = face();
+markLink();
+document.fonts.ready.then(markLink);
+
+watcher.observe($('scene'));
+new ResizeObserver(([{ contentRect }]) => (railWidth = contentRect.width)).observe($('scene'));
+// It starts under way, so the first look already shows something.
+run.playing = !calm.matches;
+run.go(24);
+run.jump();
 requestAnimationFrame(tick);
