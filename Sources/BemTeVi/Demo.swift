@@ -113,7 +113,7 @@ extension DemoSource {
         let sheet = NSImage(size: NSSize(width: 7 * cell.width, height: 16 * cell.height), flipped: true) { _ in
             for (half, look) in [NSAppearance.Name.aqua, .darkAqua].enumerated() {
                 NSAppearance(named: look)?.performAsCurrentDrawingAppearance {
-                    let top = Double(half) * 8 * cell.height
+                    let top = CGFloat(half) * 8 * cell.height
                     NSColor(white: look == .aqua ? 0.92 : 0.14, alpha: 1).setFill()
                     NSRect(x: 0, y: top, width: 7 * cell.width, height: 8 * cell.height).fill()
                     for (line, style) in BarStyle.allCases.enumerated() {
@@ -123,8 +123,10 @@ extension DemoSource {
                             bar.calm = true
                             var icon = StatusItem.image(bar.frame(at: 0))
                             if icon.isTemplate, look == .darkAqua { icon = whitened(icon) }
+                            let column = CGFloat(i % 7)
+                            let row = CGFloat(line * 2 + i / 7)
                             let place = NSRect(
-                                x: Double(i % 7) * cell.width + 8, y: top + Double(line * 2 + i / 7) * cell.height + 8,
+                                x: column * cell.width + 8, y: top + row * cell.height + 8,
                                 width: icon.size.width * zoom, height: icon.size.height * zoom)
                             icon.draw(
                                 in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
