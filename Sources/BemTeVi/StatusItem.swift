@@ -128,6 +128,12 @@ final class StatusItem: NSObject {
         case .loading: label = "CI: lendo o GitHub"
         case .idle: break
         }
+        // Only the commits, and only while there is nothing about the CI to show.
+        if model.commits.inBar, model.commitsMonitor.isReady(at: .now), scene.items.isEmpty, scene.mark == nil {
+            let total = model.board(now: .now).total
+            scene.title = "\(total)"
+            label += ". \(Words.count(total, "commit", "commits")) hoje"
+        }
         // Same priority as the drawing: a failure is not hidden behind a success.
         if icon != .failed, let last = ended.last {
             let failed = ended.contains { $0.outcome == .failure } && last.outcome != .failure

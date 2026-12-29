@@ -80,7 +80,7 @@ private struct BarStyleCard: View {
         uniqueKeysWithValues: BarStyle.allCases.map { ($0, BarDemo.widest($0, height: 26)) })
 }
 
-private struct CardPress: ButtonStyle {
+struct CardPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.pressed(configuration.isPressed, to: 0.97)
     }

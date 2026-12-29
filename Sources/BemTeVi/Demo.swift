@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Made-up situations to see the interface without depending on real CI. CONTRIBUTING.md lists the scenes:
 /// `open -n "dist/Bem-te-vi (debug).app" --args -demo running`
-struct DemoSource: RunsSource, TeamSource, CatalogSource, DetailsSource {
+struct DemoSource: RunsSource, TeamSource, CatalogSource, DetailsSource, CommitsSource {
     static var follows: [Follow] {
         var docs = Follow("aurora/aurora-docs")
         docs[.commits] = .shown
@@ -182,6 +182,11 @@ extension DemoSource {
         let old = [
             event("a1", repo, "gabriel", .push, 1100, "Tela de pagamento nova"),
             event("a2", repo, "davi", .branch, 4000, "Corrige link quebrado no guia"),
+            event("a4", repo, "lia", .merge, 4900, "Total do carrinho com desconto"),
+            event("a5", repo, "gabriel", .push, 6800, "Animação ao abrir o menu"),
+            event("a6", repo, "joao", .merge, 8200, "Frete por CEP"),
+            event("a7", repo, "bia", .merge, 9900, "Novo índice da documentação"),
+            event("a8", repo, "lia", .merge, 12000, "Guarda os itens no navegador"),
         ]
         let opened = Date.now.timeIntervalSince(started)
         return Reply(
@@ -197,6 +202,68 @@ extension DemoSource {
             commit: "abc",
             title: title, url: URL(string: "https://github.com/\(repo)")!)
     }
+}
+
+/// A made-up day of commits, whatever the time is now: by hour of the working day, person and project.
+extension DemoSource {
+    private static let hours: [CommitDay: [(String, String)]] = [
+        .today: [
+            ("voce", "13433123344210"), ("bia", "01010010101000"), ("davi", "00112011010000"),
+            ("gabriel", "00022101222100"), ("joao", "01231023321100"), ("lia", "00121112211000"),
+        ],
+        .yesterday: [
+            ("voce", "01223113322100"), ("bia", "00101001000000"), ("davi", "01121012110000"),
+            ("gabriel", "00121012210000"), ("joao", "00212012220000"), ("lia", "00112021120000"),
+        ],
+        .weekBefore: [
+            ("voce", "01121012211000"), ("bia", "00110010100000"), ("davi", "00211011110000"),
+            ("gabriel", "00112021221000"), ("joao", "01122113222110"), ("lia", "00101021010000"),
+        ],
+    ]
+
+    /// `-who me -against week -chart hours -mates lia,joao -in aurora/aurora-web -outside YES`
+    static func commits(_ store: UserDefaults) -> CommitsChoice {
+        var choice = CommitsChoice()
+        choice.who = store.string(forKey: "who").flatMap(CommitsChoice.Who.init) ?? .all
+        choice.against = store.string(forKey: "against").flatMap(CommitsChoice.Against.init) ?? .yesterday
+        choice.style = store.string(forKey: "chart").flatMap(CommitsChoice.Style.init) ?? .climb
+        for name in (store.string(forKey: "mates") ?? "").split(separator: ",") { choice.setMate(String(name), true) }
+        if let repo = store.string(forKey: "in") { choice.pick(repo, of: follows) }
+        choice.setOutside(store.bool(forKey: "outside"))
+        return choice
+    }
+
+    func tips(_ repos: [String]) async throws -> Reply<[String: String]> {
+        if scene == "offline" { throw FetchError.offline }
+        return Reply(value: Dictionary(uniqueKeysWithValues: repos.map { ($0, "tip") }))
+    }
+
+    func histories(_ repos: [String], days: [DateInterval]) async throws -> Reply<[String: CommitHistory]> {
+        if scene == "offline" { throw FetchError.offline }
+        var all = Dictionary(uniqueKeysWithValues: repos.map { ($0, CommitHistory(tip: "tip", commits: [])) })
+        if scene == "partial" { all["aurora/aurora-docs"] = nil }
+        // The day begins so that part of it has already gone by, at any time the demo is opened.
+        let gone = Date.now.timeIntervalSince(days[0].start)
+        let opening = min(7 * 3600, max(0, gone - 10.5 * 3600))
+        for (day, range) in zip(CommitDay.allCases, days) where scene != "quiet" || day != .today {
+            for (person, line) in (Self.hours[day] ?? []).enumerated() {
+                for (hour, digit) in line.1.enumerated() {
+                    for i in 0..<(digit.wholeNumberValue ?? 0) {
+                        let repo = repos[(person + hour + i) % min(3, repos.count)]
+                        let minute = Double((hour * 17 + i * 23 + person * 11) % 60)
+                        let date = range.start.addingTimeInterval(opening + Double(hour) * 3600 + minute * 60)
+                        guard day != .today || date <= .now, date < range.end else { continue }
+                        all[repo]?.commits.append(
+                            Commit(id: "\(day)-\(person)-\(hour)-\(i)", repo: repo, who: line.0, date: date))
+                        all[repo]?.people.insert(line.0)
+                    }
+                }
+            }
+        }
+        return Reply(value: all)
+    }
+
+    func pushed(since date: Date) async throws -> [String] { ["voce/receitas"] }
 }
 
 /// `-panel bar` clicks the icon; `-panel light` and `-panel dark` show the panel in a loose window, to take pictures.

@@ -2,7 +2,7 @@ import BirdCore
 import SwiftUI
 
 struct PanelView: View {
-    enum Page: String { case runs, projects }
+    enum Page: String { case runs, projects, commits }
     static let width = 380.0
 
     #if DEBUG
@@ -16,8 +16,11 @@ struct PanelView: View {
     var body: some View {
         ZStack(alignment: .top) {
             switch page {
-            case .runs: RunsView(choose: { turn(to: .projects) }).transition(slide(from: -1))
+            case .runs:
+                RunsView(choose: { turn(to: .projects) }, openCommits: { turn(to: .commits) })
+                    .transition(slide(from: -1))
             case .projects: ProjectsView(close: { turn(to: .runs) }).transition(slide(from: 1))
+            case .commits: CommitsPage(close: { turn(to: .runs) }).transition(slide(from: 1))
             }
         }
         .frame(width: Self.width)
@@ -26,7 +29,7 @@ struct PanelView: View {
 
     private func turn(to next: Page) { withAnimation(Motion.change) { page = next } }
 
-    /// The projects are to the right of the panel: each page leaves to its own side.
+    /// The other pages are to the right of the panel: each one leaves to its own side.
     private func slide(from side: Double) -> AnyTransition {
         if reduceMotion { return .opacity }
         // The one leaving fades first, or for a moment the two texts would be read as one.
@@ -40,7 +43,7 @@ struct PanelView: View {
 private struct RunsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let choose: () -> Void
+    let choose: () -> Void, openCommits: () -> Void
     /// The item showing its details. One at a time, so the list doesn't get lost.
     #if DEBUG
     @State private var expanded = UserDefaults.standard.string(forKey: "open")
@@ -96,8 +99,10 @@ private struct RunsView: View {
                 NoticeView(notice: notice).transition(.blurReplace)
             }
 
-            let news = Team.digest(model.team.events).suffix(Team.shown).reversed()
-            if !news.isEmpty { TeamSection(events: Array(news), isOpen: isOpen) }
+            if model.commits.isShown, !model.follows.isEmpty { CommitsSection(openDetails: openCommits) }
+
+            let news = Array(Team.digest(model.team.events).reversed())
+            if !news.isEmpty { TeamSection(events: news, isOpen: isOpen) }
 
             let active = monitor.active
             if !active.isEmpty {
@@ -166,6 +171,7 @@ private struct RunsView: View {
                 refreshes += 1
                 model.monitor.refresh()
                 model.team.refresh()
+                model.commitsMonitor.refresh()
             } label: {
                 Label {
                     Text("Atualizar")
@@ -232,15 +238,63 @@ private struct StartView: View {
     }
 }
 
-/// What the team pushed last.
+/// What the team pushed last: the latest few, or everything the app remembers.
 private struct TeamSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Newest first.
     let events: [TeamEvent]
     let isOpen: (String) -> Binding<Bool>
+    #if DEBUG
+    @State private var all = UserDefaults.standard.bool(forKey: "all")
+    #else
+    @State private var all = false
+    #endif
+    @State private var who: String?
+
+    private var people: [String] { Set(events.map(\.who)).sorted { $0.lowercased() < $1.lowercased() } }
+    private var shown: [TeamEvent] {
+        guard all else { return Array(events.prefix(Team.shown)) }
+        // Whoever was picked may have left the list.
+        return who.map { who in events.contains { $0.who == who } ? events.filter { $0.who == who } : events } ?? events
+    }
 
     var body: some View {
         SectionTitle("Equipe")
-        ForEach(events) { event in
+        if all, people.count > 1 {
+            Flow {
+                chip("Todos", events.count, nil)
+                ForEach(people, id: \.self) { name in chip(name, events.count { $0.who == name }, name) }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 4)
+            .transition(.opacity)
+        }
+        rows
+        if events.count > Team.shown {
+            Button {
+                withAnimation(reduceMotion ? nil : Motion.change) {
+                    all.toggle()
+                    who = nil
+                }
+            } label: {
+                Text(all ? "Mostrar menos" : "Ver mais \(events.count - Team.shown)")
+            }
+            .buttonStyle(RowLink())
+            // The titles of the older ones are only asked for when someone wants to see them.
+            .task(id: all) { if all { await model.team.loadTitles() } }
+        }
+    }
+
+    private func chip(_ name: String, _ count: Int, _ value: String?) -> some View {
+        Button("\(Words.short(name, 24)) \(count)") {
+            withAnimation(reduceMotion ? nil : Motion.change) { who = value }
+        }
+        .buttonStyle(Chip(active: who == value))
+        .accessibilityAddTraits(who == value ? .isSelected : [])
+    }
+
+    private var rows: some View {
+        ForEach(shown) { event in
             let open = isOpen(event.id)
             RowButton(
                 url: event.url, isOpen: open,
@@ -283,7 +337,7 @@ private struct TeamSection: View {
     }
 }
 
-private struct SectionTitle: View {
+struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {

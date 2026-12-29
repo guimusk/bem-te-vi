@@ -415,7 +415,7 @@ extension Follow {
 }
 
 /// The title of a page, with the way back.
-private struct PageTitle: View {
+struct PageTitle: View {
     let text: String, close: () -> Void
     init(_ text: String, close: @escaping () -> Void) {
         self.text = text

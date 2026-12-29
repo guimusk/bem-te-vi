@@ -177,6 +177,14 @@ public final class TeamMonitor {
         for event in Team.digest(events).suffix(Team.shown) { _ = await title(of: event, now: now) }
     }
 
+    /// The titles of the whole list, newest first, for when all of it is on screen.
+    public func loadTitles() async {
+        for event in Team.digest(events).reversed() where event.title == nil {
+            guard online, !Task.isCancelled else { return }
+            _ = await title(of: event, now: .now)
+        }
+    }
+
     /// The event's title, fetched only once and kept in the list.
     private func title(of event: TeamEvent, now: Date) async -> String? {
         guard event.title == nil, let commit = event.commit, !untitled.contains(event.id) else { return event.title }

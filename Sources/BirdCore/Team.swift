@@ -116,8 +116,8 @@ public enum Team {
     static let savingInterval: TimeInterval = 180
     /// After the Mac sleeps or goes offline, news older than this joins the list silently.
     static let fresh: TimeInterval = 600
-    public static let keep = 30
-    /// How many news items the panel shows.
+    public static let keep = 60
+    /// How many news items the panel shows before being asked for more.
     public static let shown = 4
 
     static func isBot(_ login: String, type: String?) -> Bool {

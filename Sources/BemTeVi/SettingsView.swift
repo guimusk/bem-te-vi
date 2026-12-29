@@ -3,7 +3,7 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, alerts, projects, icon, account
+    case general, alerts, projects, commits, icon, account
     var id: Self { self }
 
     var title: String {
@@ -11,6 +11,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "Geral"
         case .alerts: "Avisos"
         case .projects: "Projetos"
+        case .commits: "Commits"
         case .icon: "Barra de menus"
         case .account: "Conta do GitHub"
         }
@@ -21,6 +22,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .alerts: "bell"
         case .projects: "folder"
+        case .commits: "chart.line.uptrend.xyaxis"
         case .icon: "menubar.rectangle"
         case .account: "person.crop.circle"
         }
@@ -79,6 +81,7 @@ struct SettingsView: View {
                 switch model.settingsTab {
                 case .general: GeneralSettings()
                 case .alerts: AlertSettings()
+                case .commits: CommitsSettings()
                 case .icon: BarSettings()
                 case .account: AccountSettings()
                 case .projects: EmptyView()
@@ -205,7 +208,8 @@ private struct GeneralSettings: View {
         }
         SettingsGroup("Recomeçar") {
             SettingsRow(
-                "Restaurar os ajustes", detail: "Tema, avisos e ícone voltam ao padrão. Seus projetos não mudam."
+                "Restaurar os ajustes",
+                detail: "Tema, avisos, gráfico e ícone voltam ao padrão. Seus projetos não mudam."
             ) {
                 Button("Restaurar…") { asking = true }
             }
@@ -214,7 +218,9 @@ private struct GeneralSettings: View {
             Button("Restaurar", role: .destructive) { model.resetSettings() }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text("Tema, avisos, silêncio e ícone voltam ao padrão. Os projetos e o que você escolheu em cada um ficam.")
+            Text(
+                "Tema, avisos, silêncio, gráfico e ícone voltam ao padrão. Ficam os projetos, o que você escolheu em cada um e os colegas da comparação."
+            )
         }
     }
 
