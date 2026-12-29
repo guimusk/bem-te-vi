@@ -208,13 +208,6 @@ private struct AlertSettings: View {
         SettingsGroup("Equipe", note: "O que avisar de cada projeto você escolhe em Projetos.") {
             SettingsSwitch(
                 "Avisar quando alguém sobe algo", detail: "Commits, pull requests e merges.", isOn: $model.notifyTeam)
-            SettingsRow("Com o canto do bem-te-vi") {
-                HStack(spacing: 10) {
-                    Button("Ouvir") { model.singer.perform(withSound: true) }.accessibilityLabel("Ouvir o canto")
-                    ContrastSwitch(title: "Com o canto do bem-te-vi", isOn: $model.teamSound)
-                }
-            }
-            .disabled(!model.notifyTeam)
             SettingsSwitch("Também quando sou eu", isOn: $model.includeMine).disabled(!model.notifyTeam)
         }
         SettingsGroup("CI") {
@@ -225,11 +218,14 @@ private struct AlertSettings: View {
                     label: \.title)
             }
         }
+        SettingsGroup("Sons", note: "Nunca dois ao mesmo tempo: se chegarem juntos, você ouve o mais importante.") {
+            ForEach(Cue.allCases.reversed(), id: \.self) { CueRow(cue: $0) }
+        }
         SettingsGroup(
             "Silêncio",
             note: model.notifier.blocked
-                ? "Em chamadas o canto já fica mudo. Com os avisos liberados, o Foco também vale."
-                : "Em chamadas e com o Foco ligado, o canto já fica mudo."
+                ? "Em chamadas ele já fica mudo. Com os avisos liberados, o Foco também vale."
+                : "Em chamadas e com o Foco ligado, ele já fica mudo."
         ) {
             SettingsSwitch(
                 "Sem som em um horário", detail: "Os avisos continuam aparecendo, só que mudos.",
@@ -238,6 +234,58 @@ private struct AlertSettings: View {
                 TimeRow("Começa às", minute: $model.quiet.from)
                 TimeRow("Termina às", minute: $model.quiet.to)
             }
+        }
+    }
+}
+
+/// One of the bird's sounds: what it is for, a way to hear it and its switch.
+private struct CueRow: View {
+    @Environment(AppModel.self) private var model
+    let cue: Cue
+
+    var body: some View {
+        let isOn = Binding(
+            get: { !model.muted.contains(cue) },
+            set: { if $0 { model.muted.remove(cue) } else { model.muted.insert(cue) } })
+        SettingsRow(cue.title, detail: isNotified ? cue.detail : "\(cue.detail). Este aviso está desligado.") {
+            HStack(spacing: 10) {
+                Button("Ouvir") { model.singer.perform(cue, withSound: true) }
+                    .accessibilityLabel("Ouvir o som de \(cue.title)")
+                ContrastSwitch(title: "Som de \(cue.title)", isOn: isOn).disabled(!isNotified)
+            }
+        }
+    }
+
+    /// Without the notification there is no sound either.
+    private var isNotified: Bool {
+        switch cue {
+        case .commit, .pull, .merge: model.notifyTeam
+        case .started: model.notifyStart
+        case .passed: model.finishAlert.wants(.success)
+        case .failed: model.finishAlert.wants(.failure)
+        }
+    }
+}
+
+extension Cue {
+    fileprivate var title: String {
+        switch self {
+        case .started: "Execução começou"
+        case .commit: "Commit"
+        case .pull: "PR aberto"
+        case .merge: "Merge"
+        case .passed: "Execução passou"
+        case .failed: "Execução falhou"
+        }
+    }
+    fileprivate var detail: String {
+        switch self {
+        case .started: "Dois pezinhos pousam na telha"
+        case .commit: "O canto do bem-te-vi"
+        case .pull: "Um pica-pau bate na porta"
+        case .merge: "Duas aves na mesma nota"
+        case .passed: "O canto vai subindo"
+        case .failed: "Um galho quebra e a nota cai"
         }
     }
 }

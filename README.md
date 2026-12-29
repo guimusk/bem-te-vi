@@ -62,12 +62,26 @@ back. One click shows who did what, and what is running on GitHub Actions.
   <img src="docs/projects-light.png" alt="The projects within reach, with a search field. One of them is open, with a choice for commits, pull requests, merges and CI" width="420">
 </picture>
 
-**A song that doesn't get in the way**
+**A sound for each moment**
+
+| What happened | What you hear |
+| --- | --- |
+| A commit | The song, "bem-te-vi" |
+| A pull request | A woodpecker knocking |
+| A merge | Two birds meeting on the same note |
+| A run started | Two small feet landing on a roof tile, soft and half as loud |
+| A run passed | The song climbing |
+| A run failed | A twig snaps and the note falls |
+
+- The bird moves in a different way for each one. In **Ajustes** (Settings) you can listen to them and turn
+  off the ones you don't want.
 - Quiet while an app is using the microphone, probably in a call, and while Focus is on. You can also
   pick quiet hours: notifications still show up, without any sound.
-- One song for each person and branch every 5 minutes, and at least 20 seconds between songs. In
-  between, the bird moves without a sound.
-- Made from scratch by [`tools/song.py`](tools/song.py): no recording was used.
+- Never two at once: the most important goes first, and a failure is the most important of all. The same
+  person and branch is heard once every 5 minutes, and sounds that matter the same stay at least 20 seconds
+  apart. In between, the bird moves without a sound.
+- Made from scratch by [`tools/song.py`](tools/song.py) and [`tools/sounds.py`](tools/sounds.py): no recording
+  was used.
 - With Reduce Motion on, the bird changes its pose without the animation.
 
 **GitHub Actions**
@@ -75,8 +89,10 @@ back. One click shows who did what, and what is running on GitHub Actions.
 - The last runs that finished, with the result and how long they took.
 - Click any item to open its details in place: the message, commits and files of what a teammate did, or each
   job of a run and the step where it failed. From there, one button opens it on GitHub (⌘-click goes straight).
+- For a pull request or a merge, another button copies its title, a short summary and the link, ready to paste to
+  someone (⌥-click copies only the link).
 - The menu bar icon shows how far each run is and, for a few seconds, how it ended.
-- Notifications when a run finishes (always, only when it fails or never) and, if you want, when it starts.
+- Notifications when a run finishes (always, only when it fails or never) and when it starts.
 - When it can't read GitHub, it says so instead of claiming that nothing is running.
 
 The icon comes in four styles. Pick one in **Ajustes** (Settings):
@@ -178,6 +194,7 @@ swift run birdtool song docs/bird.png        # the animated picture at the top o
 ```
 Sources/BirdKit/         The bird
   Pose.swift             The face at each moment of the song
+  Act.swift              The bird's gesture for each of the other sounds
   Shapes.swift           The outlines for a pose: a striped ball that can turn
   BirdDrawing.swift      Draws them, in color or in a single color for the menu bar
   BarStyle.swift         The four styles of the menu bar icon
@@ -193,7 +210,9 @@ Sources/BirdCore/        What the app knows, without any interface
   Catalog.swift          The projects within reach, to pick from
   Monitor.swift          Follows GitHub Actions
   TeamMonitor.swift      Follows what the team pushes
-  Team.swift             What counts as news, and when the bird sings
+  Team.swift             What counts as news
+  Sounds.swift           Which sound each thing makes, and when to stay quiet
+  Clip.swift             What the copy button takes
   Details.swift          What is behind a news item, read when it is opened
   Alerts.swift           Which runs are worth telling about, and the quiet hours
   Rules.swift            What changed between two reads, how often to read, and wording
@@ -202,6 +221,7 @@ Sources/BemTeVi/         The app
   StatusItem.swift       The menu bar icon
   PanelView.swift        The panel
   DetailsView.swift      What an open item shows
+  CopyButton.swift       The copy button, and GitHub's mark
   ProjectsView.swift     Where the projects are picked
   SettingsWindow.swift   The window of the settings
   SettingsView.swift     The settings, by sections in a sidebar
@@ -209,13 +229,14 @@ Sources/BemTeVi/         The app
   Theme.swift            The look of the settings: colors, buttons and switches
   BarStylePicker.swift   The choice of icon style
   BirdView.swift         The panel's bird
-  Singer.swift           Plays the song and moves the bird, and stays quiet in calls
+  Singer.swift           Moves the bird with each sound, and stays quiet in calls
   Notifier.swift         Notifications
   Demo.swift             The demo, only in debug builds
 Sources/birdtool/        Draws the app icon and pictures of the bird
 Tests/                   Swift Testing suites
 scripts/                 Test runner and commit helper
 tools/song.py            Makes the song
+tools/sounds.py          Makes the other sounds
 site/                    The project's page, in Portuguese
 ```
 

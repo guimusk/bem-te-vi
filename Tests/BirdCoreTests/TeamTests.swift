@@ -267,36 +267,3 @@ final class FakeTeam: TeamSource, @unchecked Sendable {
                 == "lia e mais 2 pessoas: 3 novidades")
     }
 }
-
-@Suite struct SongTests {
-    private func ask(
-        _ rules: inout SongRules, _ after: Double, _ works: Set<String> = ["a"], on: Bool = true, call: Bool = false
-    ) -> SongRules.Answer {
-        rules.ask(works: works, now: t0.addingTimeInterval(after), soundOn: on, inCall: call)
-    }
-
-    @Test func sameWorkSingsOnceInFiveMinutes() {
-        var rules = SongRules()
-        // Reads every minute, as in real use.
-        #expect([0, 60, 120, 180].map { ask(&rules, $0) } == [.sing, .quiet, .quiet, .quiet])
-        #expect(ask(&rules, 301) == .sing)
-    }
-    @Test func someoneElseStillSings() {
-        var rules = SongRules()
-        #expect(ask(&rules, 0) == .sing)
-        #expect(ask(&rules, 5, ["b"]) == .quiet)
-        #expect(ask(&rules, 60, ["a", "b"]) == .sing)
-    }
-    @Test func quietInCallsAndWhenTurnedOff() {
-        var rules = SongRules()
-        #expect(ask(&rules, 0, call: true) == .quiet)
-        #expect(ask(&rules, 0, on: false) == .quiet)
-        // Staying quiet doesn't use up the turn.
-        #expect(ask(&rules, 0) == .sing)
-    }
-    @Test func clockGoingBackDoesNotMuteForever() {
-        var rules = SongRules()
-        _ = ask(&rules, 0)
-        #expect(ask(&rules, -3600) == .sing)
-    }
-}

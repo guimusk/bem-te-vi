@@ -32,7 +32,7 @@ More options, in any combination:
 
 | Option | What it does |
 | --- | --- |
-| `-teamSound NO` | The bird moves without a sound |
+| `-sound NO` | The bird moves without a sound |
 | `-panel light`, `-panel dark` | Opens the panel in a loose window. `-panel bar` clicks the icon |
 | `-open a1`, `-open 1-1` | Starts with that item open |
 | `-page projects` | Starts on that page |
@@ -65,7 +65,10 @@ More options, in any combination:
 
 The face, the beak and the sound share one timeline. If you change when a note starts in
 `tools/song.py`, change `Performance.notes` in `Sources/BirdKit/Pose.swift` too; a test compares the
-sound file with the beak. `Tests/BirdKitTests/Fixtures/frames.json` holds the approved frames of the
+sound file with the beak. The other sounds come
+from `tools/sounds.py`, and their gestures from `Sources/BirdKit/Act.swift`: change them together. Both tools
+explain at the top how to turn what they write into the files of the app.
+`Tests/BirdKitTests/Fixtures/frames.json` holds the approved frames of the
 animation, so that nobody changes the face by accident.
 
 ## Commit messages

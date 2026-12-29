@@ -8,9 +8,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private(set) var blocked = false
     /// macOS has said that notifications can be shown.
     private(set) var ready = false
-    /// Called when a team notification appears on screen.
-    @ObservationIgnored var onTeam: () -> Void = {}
-    private nonisolated static let team = "team"
+    /// Called when a notification the bird moves along with appears on screen.
+    @ObservationIgnored var onShow: (Cue) -> Void = { _ in }
     @ObservationIgnored private let log = Logger(subsystem: "io.github.guimusk.bem-te-vi", category: "notifications")
     @ObservationIgnored private lazy var center = UNUserNotificationCenter.current()
 
@@ -42,51 +41,51 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func send(_ run: Run, silent: Bool) {
+    /// False if macOS refused the notification. Without `sound` it comes up quietly.
+    func send(_ run: Run, sound: Bool) async -> Bool {
         let content = UNMutableNotificationContent()
         let repo = run.repo.split(separator: "/").last.map(String.init) ?? run.repo
         if run.isFinished {
             content.title = "\(repo): \(run.statusText.lowercased()) em \(Words.duration(run.duration))"
-            if run.outcome == .failure, !silent { content.sound = .default }
         } else {
             content.title = "\(repo): \(run.isRunning ? "começou a rodar" : "entrou na fila")"
         }
         content.body = "\(run.workflow) · \(run.branch)"
         content.userInfo = ["url": run.url.absoluteString]
         // Same identifier: the end's notification replaces the start's, without piling up.
-        center.add(UNNotificationRequest(identifier: run.id, content: content, trigger: nil))
+        return await add(content, id: run.id, cue: run.cue, sound: sound)
     }
 
-    /// False if macOS refused the notification.
-    func send(_ news: [TeamEvent], sings: Bool) async -> Bool {
+    func send(_ news: [TeamEvent], cue: Cue, sound: Bool) async -> Bool {
         guard let text = Team.headline(news), let last = news.last else { return false }
         let content = UNMutableNotificationContent()
         content.title = text.title
         content.body = text.body
-        content.threadIdentifier = Self.team
+        content.threadIdentifier = "team"
         content.userInfo = ["url": last.url.absoluteString]
-        if sings { content.sound = UNNotificationSound(named: UNNotificationSoundName(Singer.sound)) }
-        let request = UNNotificationRequest(identifier: "\(Self.team)-\(last.id)", content: content, trigger: nil)
-        do {
-            try await center.add(request)
-            return true
-        } catch {
-            log.error("team notification: \(error.localizedDescription, privacy: .public)")
-            return false
-        }
+        return await add(content, id: "team-\(last.id)", cue: cue, sound: sound)
     }
 
-    /// Goes as a team notification, so the bird moves along with it.
-    func sendTest(sings: Bool) async {
+    func sendTest(sound: Bool) async {
         let content = UNMutableNotificationContent()
         content.title = "Os avisos estão funcionando"
         content.body = "É assim que o bem-te-vi conta o que a equipe sobe."
-        content.threadIdentifier = Self.team
-        if sings { content.sound = UNNotificationSound(named: UNNotificationSoundName(Singer.sound)) }
-        do {
-            try await center.add(UNNotificationRequest(identifier: "test", content: content, trigger: nil))
-        } catch { log.error("test notification: \(error.localizedDescription, privacy: .public)") }
+        _ = await add(content, id: "test", cue: .commit, sound: sound)
         await check()
+    }
+
+    private func add(_ content: UNMutableNotificationContent, id: String, cue: Cue?, sound: Bool) async -> Bool {
+        if let cue {
+            content.userInfo["cue"] = cue.rawValue
+            if sound { content.sound = UNNotificationSound(named: UNNotificationSoundName(cue.file)) }
+        }
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            return true
+        } catch {
+            log.error("notification: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     private func openSystemSettings() {
@@ -99,7 +98,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        if notification.request.content.threadIdentifier == Self.team { await MainActor.run { onTeam() } }
+        let name = notification.request.content.userInfo["cue"] as? String
+        if let cue = name.flatMap(Cue.init) { await MainActor.run { onShow(cue) } }
         return [.banner, .list, .sound]
     }
 

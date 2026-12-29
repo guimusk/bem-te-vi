@@ -21,13 +21,11 @@
 </head>
 <body>
 
-<!-- The site's bar is the Mac's menu bar: the icon follows the same run as the rest of the page. -->
+<!-- The site's bar is the Mac's menu bar, with the bird where the apple is. The icon follows the same run as the rest of the page. -->
 <nav class="menu" aria-label="Principal">
-  <a class="brand" href="#inicio"><svg viewBox="0 0 100 100" aria-hidden="true" data-face></svg>Bem-te-vi</a>
-  <a class="link" href="#canto">O canto</a>
-  <a class="link" href="#ci">CI</a>
-  <a class="link" href="#instalar">Instalar</a>
-  <a class="link" href="#duvidas">Dúvidas</a>
+  <button class="bird" id="bird" type="button" aria-label="Ouvir o canto"><svg viewBox="9 6 82 82" aria-hidden="true"></svg></button>
+  <a class="brand" href="#inicio">Bem-te-vi</a>
+  <div class="links" id="links"><a href="#canto">Sons</a><a href="#ci">CI</a><a href="#instalar">Instalar</a><a href="#duvidas">Dúvidas</a></div>
   <button class="tray" id="tray" type="button" aria-expanded="false" aria-controls="drop" aria-label="Abrir o painel do app"><span class="icon" data-icon></span></button>
   <span class="clock" data-clock></span>
   <div class="panel drop" id="drop" data-panel="team run" hidden></div>
@@ -68,12 +66,27 @@
       <h2>Um canto baixinho, na hora certa</h2>
       <p class="lead">Ele percebe, vira o rosto de lado, canta o próprio nome e volta a olhar para você. O bico abre junto com cada nota.</p>
       <ol class="film" id="film"></ol>
+      <div class="ears">
+        <div class="perch">
+          <div class="notice" id="heard" aria-hidden="true">
+            <svg viewBox="0 0 100 100" data-face></svg>
+            <div><b id="heard-title"></b><span id="heard-body"></span></div>
+          </div>
+          <svg class="big" id="perch" viewBox="0 0 100 100" aria-hidden="true"></svg>
+        </div>
+        <div>
+          <h3>Um som para cada momento</h3>
+          <p>Toque para ouvir. Você sabe o que aconteceu sem olhar para a tela.</p>
+          <ul class="cues" id="cues"></ul>
+        </div>
+      </div>
       <div class="two">
         <div>
-          <h3>Quando ele canta</h3>
+          <h3>Quando ele faz som</h3>
           <ul>
             <li>Um colega sobe commit, abre PR ou faz merge.</li>
-            <li>Várias novidades juntas viram um canto só.</li>
+            <li>Uma execução do CI começa, passa ou falha.</li>
+            <li>Nunca dois sons ao mesmo tempo: se chegarem juntos, você ouve o mais importante.</li>
           </ul>
         </div>
         <div>
@@ -81,9 +94,9 @@
           <ul>
             <li>O microfone está em uso, como numa chamada.</li>
             <li>O Foco do Mac está ligado e os avisos do app estão liberados.</li>
+            <li>Outro som, tão importante quanto, tocou há menos de 20 segundos.</li>
             <li>Foi você que subiu, ou um robô.</li>
-            <li>Ele cantou há menos de 20 segundos.</li>
-            <li>É o mesmo trabalho: vários ajustes da mesma pessoa na mesma branch em cinco minutos rendem um canto só.</li>
+            <li>É o mesmo trabalho: vários ajustes da mesma pessoa na mesma branch em cinco minutos rendem um som só.</li>
           </ul>
         </div>
       </div>
@@ -96,16 +109,16 @@
       <p class="lead">São quatro estilos para acompanhar as execuções do GitHub Actions. Escolha o seu nos ajustes e troque quando quiser.</p>
       <div class="stage">
         <div class="menubar" aria-hidden="true"><span class="icon" data-icon></span><span data-clock></span></div>
-        <div class="notice" id="ended" aria-hidden="true">
+        <div class="notice" id="told" aria-hidden="true">
           <svg viewBox="0 0 100 100" data-face></svg>
-          <div><b id="ended-title"></b><span>CI · feat/carrinho</span></div>
+          <div><b id="told-title"></b><span>CI · feat/carrinho</span></div>
         </div>
         <div class="act">
           <fieldset class="styles"><legend>Escolha o seu ícone</legend><div id="styles"></div></fieldset>
           <div class="panel" data-panel="run"></div>
         </div>
       </div>
-      <p class="note">O ícone lá em cima, na barra deste site, é o mesmo: toque nele.</p>
+      <p class="note">O ícone lá em cima, na barra deste site, é o mesmo: toque nele e o painel abre.</p>
     </div>
   </section>
 
@@ -114,11 +127,12 @@
       <h2>Arraste uma execução</h2>
       <p class="lead">Da fila ao resultado. Os quatro estilos contam a mesma história, cada um do seu jeito.</p>
       <div class="four" id="four"></div>
+      <div class="scene" id="scene">
+        <div class="rail" id="rail" aria-hidden="true"></div>
+        <input type="range" id="moment" min="0" max="100" step="0.1" value="24" aria-label="Momento da execução">
+      </div>
       <div class="deck">
-        <div class="say"><span id="step"></span><span id="time"></span></div>
-        <div class="stretches" id="stretches" aria-hidden="true"></div>
-        <input type="range" id="moment" min="0" max="100" step="1" value="40" aria-label="Momento da execução">
-        <div class="names" id="names" aria-hidden="true"></div>
+        <div class="say"><b id="step"></b><span id="time"></span></div>
         <div class="buttons">
           <button type="button" id="play">Pausar</button>
           <button type="button" id="passes" aria-pressed="true">Esta passa</button>
@@ -154,11 +168,11 @@
         <div>
           <ul class="picture lines ticks">
             <li>Alguém da equipe subiu algo</li>
-            <li>Com o canto do bem-te-vi</li>
-            <li>Uma execução terminou</li>
+            <li>Uma execução começou</li>
+            <li>Uma execução falhou</li>
           </ul>
           <h3>Avisos do seu jeito</h3>
-          <p>Desligue os que não quer receber, com ou sem o canto. Um toque no aviso abre a página certa no GitHub.</p>
+          <p>Desligue os que não quer receber, ou só o som de cada um. Um toque no aviso abre a página certa no GitHub.</p>
         </div>
       </div>
     </div>
@@ -180,7 +194,7 @@
     <div class="in halves">
       <div>
         <h2>Aberto, do primeiro commit em diante</h2>
-        <p class="lead">Licença MIT. Leia o código, mude, proponha um ícone. Até o canto é criado por um arquivo do projeto, sem gravação. Para compilar, precisa do Xcode 16 ou mais novo e do gh com a sua conta.</p>
+        <p class="lead">Licença MIT. Leia o código, mude, proponha um ícone. Até os sons são criados por arquivos do projeto, sem gravação. Para compilar, precisa do Xcode 16 ou mais novo e do gh com a sua conta.</p>
         <p class="buttons"><a class="button solid" href="https://github.com/guimusk/bem-te-vi">Ver no GitHub</a></p>
       </div>
       <div class="code">
@@ -201,7 +215,7 @@ open dist/Bem-te-vi.app</pre>
         <details><summary>Onde fica a minha chave?</summary><p>Com o programa gh. O Bem-te-vi pede a chave a ele, guarda só na memória e envia apenas para o GitHub. Nunca grava em arquivo.</p></details>
         <details><summary>Ele consegue mexer no meu CI?</summary><p>O app só lê. Não inicia, cancela nem repete execuções. Para isso, um toque abre a página certa no GitHub.</p></details>
         <details><summary>E se eu preferir sem animação?</summary><p>Com Reduzir Movimento ligado no Mac, tudo troca de estado sem se mexer. No modo de pouca energia, o ícone do CI na barra também fica parado.</p></details>
-        <details><summary>Dá para usar sem som?</summary><p>Dá. O canto se desliga nos ajustes, e o pássaro continua se mexendo na barra. O aviso de execução que falhou usa o som do macOS: para calar, desligue esse aviso nos ajustes.</p></details>
+        <details><summary>Dá para usar sem som?</summary><p>Dá. Cada som se desliga sozinho nos ajustes, e o pássaro continua se mexendo na barra.</p></details>
         <details><summary>Serve para vigiar a equipe?</summary><p>Não. Não há ranking nem relatório por pessoa. Ele mostra só o que você já pode ver no GitHub.</p></details>
         <details><summary>Qual macOS preciso ter?</summary><p>macOS 15 ou mais novo.</p></details>
       </div>
@@ -212,5 +226,6 @@ open dist/Bem-te-vi.app</pre>
 <footer class="band">
   <div class="in"><span>Bem-te-vi, licença MIT. Sem relação com o GitHub nem com a Apple.</span><span>Dos mesmos autores: <a href="https://keys.serkover.com">Keys</a></span></div>
 </footer>
+<p class="says" id="says" role="status"></p>
 </body>
 </html>

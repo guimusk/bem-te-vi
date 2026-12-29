@@ -191,6 +191,7 @@ private struct StartView: View {
 
 /// What the team pushed last.
 private struct TeamSection: View {
+    @Environment(AppModel.self) private var model
     let events: [TeamEvent]
     let isOpen: (String) -> Binding<Bool>
 
@@ -200,7 +201,9 @@ private struct TeamSection: View {
             let open = isOpen(event.id)
             RowButton(
                 url: event.url, isOpen: open,
-                label: "\(event.who) \(event.action), \(event.title ?? event.branch), \(event.shortRepo)", filled: false
+                label: "\(event.who) \(event.action), \(event.title ?? event.branch), \(event.shortRepo)",
+                filled: false,
+                clip: Clip.offers(event) ? { clip(event, onlyLink: $0) } : nil
             ) {
                 Image(systemName: symbol(event.kind)).foregroundStyle(
                     event.kind == .merge ? .purple : event.kind == .pullRequest ? .green : .secondary)
@@ -219,6 +222,12 @@ private struct TeamSection: View {
             .id(event.id)
             .transition(.blurReplace)
         }
+    }
+
+    private func clip(_ event: TeamEvent, onlyLink: Bool) -> String {
+        if onlyLink { return Clip.link(event).absoluteString }
+        guard case .ready(let details) = model.details.state(of: event) else { return Clip.note(event, nil) }
+        return Clip.note(event, details)
     }
 
     private func symbol(_ kind: TeamEvent.Kind) -> String {
@@ -403,6 +412,8 @@ private struct RowButton<Icon: View, Content: View, Details: View>: View {
     @Binding var isOpen: Bool
     let label: String
     let filled: Bool
+    /// The text to copy, or only the link. Nil when there is nothing worth passing on.
+    var clip: ((_ onlyLink: Bool) -> String)?
     @ViewBuilder let icon: Icon
     @ViewBuilder let content: Content
     @ViewBuilder let details: Details
@@ -432,7 +443,19 @@ private struct RowButton<Icon: View, Content: View, Details: View>: View {
             if isOpen {
                 VStack(alignment: .leading, spacing: 10) {
                     details
-                    Button("Abrir no GitHub", systemImage: "arrow.up.right") { openRun(url) }.controlSize(.small)
+                    HStack(spacing: 8) {
+                        Button {
+                            openRun(url)
+                        } label: {
+                            Label {
+                                Text("Abrir no GitHub")
+                            } icon: {
+                                GitHubMark()
+                            }
+                        }
+                        if let clip { CopyButton(text: clip) }
+                    }
+                    .controlSize(.small)
                 }
                 .padding(.leading, 34).padding(.trailing, 12).padding(.top, 2).padding(.bottom, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
