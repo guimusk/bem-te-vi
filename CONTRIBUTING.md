@@ -1,0 +1,89 @@
+# Contributing to Bem-te-vi
+
+Thanks for helping! This guide covers how to set up the project, what we expect from a change and
+how to get it merged.
+
+## Setup
+
+1. macOS 15 or later with Xcode 16 or later.
+2. Clone the repository and build once: `./build.sh` (`JOBS=2 ./build.sh` on a busy Mac).
+3. Run the tests: `scripts/test.sh`. They never touch the network, your login or the speakers.
+
+You don't need a GitHub login to work on the interface. Build the demo with `./build.sh debug` and
+open one of its scenes, all with made-up people and projects:
+
+```bash
+open -n "dist/Bem-te-vi (debug).app" --args -demo running
+```
+
+| Scene | What it shows |
+| --- | --- |
+| `idle` | Nothing running (any other name does the same) |
+| `running` | A run under way and another in the queue |
+| `finishing` | A run that ends 10 seconds after opening |
+| `failed` | The last run failed |
+| `sing` | A teammate merges, and the bird sings, within a minute or so |
+| `empty` | The first time the app opens |
+| `partial` | One of the repositories can't be read |
+| `low`, `limit` | GitHub's request limit near the end, and at the end |
+| `offline`, `login` | No connection, and `gh` without a login |
+
+More options, in any combination:
+
+| Option | What it does |
+| --- | --- |
+| `-teamSound NO` | The bird moves without a sound |
+| `-panel light`, `-panel dark` | Opens the panel in a loose window. `-panel bar` clicks the icon |
+| `-settings YES` | Starts on the settings |
+| `-snapshot file.png -wait 3` | With `-panel`, saves a picture of it after 3 seconds and quits |
+| `-icons file.png` | Draws the menu bar icon in several situations |
+| `-listeners file.txt` | Lists the apps using the microphone, to check the silence in calls |
+
+## Making a change
+
+- **Open an issue first** for anything bigger than a small fix, so we can agree on the approach.
+- **Keep pull requests focused**: one change per PR, with a description of what and why.
+- **Match the surrounding code**: SwiftUI views, `@MainActor` models, small helpers, and comments
+  that explain *why*, not *what*. Code and comments are in English; the app's text is in Brazilian
+  Portuguese. Run `swift format --in-place --recursive Package.swift Sources Tests` before
+  committing: CI checks the format.
+- **Keep decisions testable**: what counts as news, when the bird sings and how often to read GitHub
+  live in `BirdCore`, away from the interface, the network and the sound.
+- **Add or update tests** for logic you touch. The suite uses Swift Testing (`import Testing`).
+- **Check it builds and the tests pass**: `swift build` and `scripts/test.sh`. For UI changes,
+  include pictures of the demo in light and dark.
+- **Keep it light**: the app is open all day. A new request to GitHub has to be worth its share of
+  the limit, and nothing should animate while there is nothing to say.
+- **Privacy is a feature**: the app only reads, only from GitHub, and never saves or logs the token
+  or repository names. It shows work, not people: no rankings, reports or "last seen". Call out any
+  change that reads something new.
+
+### The bird and its song
+
+The face, the beak and the sound share one timeline. If you change when a note starts in
+`tools/song.py`, change `Performance.notes` in `Sources/BirdKit/Pose.swift` too; a test compares the
+sound file with the beak. `Tests/BirdKitTests/Fixtures/frames.json` holds the approved frames of the
+animation, so that nobody changes the face by accident.
+
+## Commit messages
+
+Use the [Conventional Commits](https://www.conventionalcommits.org) style, in English, for example
+`feat(song): sing when a pull request is merged` or `fix(panel): scroll a long list`.
+No co-author or "generated with" trailers.
+
+`scripts/ship.sh` does the whole round and checks the convention at each step:
+
+```bash
+scripts/ship.sh setup                                   # once: check every commit message
+scripts/ship.sh branch fix/quiet-in-calls
+git add -p
+scripts/ship.sh commit "fix(song): stay quiet in calls" body.txt
+scripts/ship.sh push
+scripts/ship.sh pr                                      # title and description from the commit
+scripts/ship.sh merge 42                                # maintainers: squash once checks pass
+```
+
+## Reporting bugs
+
+Use the bug report template. Never paste tokens, and hide the names of private repositories in text
+and screenshots.

@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an idea for Bem-te-vi
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Does it read more from GitHub, or say more about what each person does?
+      description: If so, what. Bem-te-vi only reads, sends nothing anywhere else and doesn't measure people.

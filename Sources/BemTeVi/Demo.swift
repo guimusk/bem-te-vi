@@ -1,0 +1,160 @@
+#if DEBUG
+import BirdCore
+import BirdKit
+import SwiftUI
+
+/// Made-up situations to see the interface without depending on real CI. CONTRIBUTING.md lists the scenes:
+/// `open -n "dist/Bem-te-vi (debug).app" --args -demo running`
+struct DemoSource: RunsSource, TeamSource {
+    static let repos = ["aurora/aurora-web", "aurora/aurora-api", "aurora/aurora-docs"]
+    let scene: String
+    let started = Date.now
+
+    init(scene: String) { self.scene = scene }
+
+    func runs(repo: String, etag: String?) async throws -> Reply<[Run]> {
+        let reset = Date.now.addingTimeInterval(1500)
+        switch scene {
+        case "offline": throw FetchError.offline
+        case "login": throw FetchError.ghLoggedOut
+        case "limit": throw FetchError.rateLimited(until: reset)
+        case "partial" where repo.hasSuffix("aurora-docs"): throw FetchError.notFound
+        default: break
+        }
+        let rate = RateInfo(limit: 5000, remaining: scene == "low" ? 312 : 3800, reset: reset)
+        func run(
+            _ id: Int64, _ branch: String, _ status: String, _ conclusion: String?, start: Double, end: Double = 0
+        ) -> Run {
+            Run(
+                runID: id, repo: repo, workflow: "pr-checks", branch: branch, status: status,
+                conclusion: conclusion,
+                startedAt: .now.addingTimeInterval(-start), updatedAt: .now.addingTimeInterval(-end),
+                url: URL(string: "https://github.com/\(repo)/actions/runs/\(id)")!)
+        }
+        var runs: [Run] = []
+        if repo.hasSuffix("aurora-web") {
+            runs = [
+                run(1, "feat/exemplo", "completed", scene == "failed" ? "failure" : "success", start: 400, end: 90),
+                run(
+                    2, "docs/exemplo-de-nome-de-branch-bem-comprido-para-testar", "completed", "cancelled",
+                    start: 5000, end: 4900),
+            ]
+            // "finishing": the run ends 10 s after opening, to see the result on the icon.
+            let ended = scene == "finishing" && Date.now.timeIntervalSince(started) > 10
+            if ended { runs.insert(run(3, "fix/exemplo", "completed", "success", start: 134), at: 0) }
+            if scene == "running" || scene == "finishing" && !ended {
+                runs.insert(run(3, "fix/exemplo", "in_progress", nil, start: 134), at: 0)
+            }
+        }
+        if repo.hasSuffix("aurora-api") {
+            runs = [run(4, "main", "completed", "failure", start: 9000, end: 8700)]
+            if scene == "running" { runs.insert(run(5, "feat/outro-exemplo", "queued", nil, start: 8), at: 0) }
+        }
+        return Reply(value: runs, rate: rate)
+    }
+
+    func run(repo: String, id: Int64) async throws -> Reply<Run> { throw FetchError.notFound }
+    func progress(repo: String, id: Int64) async throws -> Reply<RunProgress> {
+        Reply(
+            value: RunProgress(machines: ["ubuntu-latest"], step: id == 3 ? "Tests" : nil, done: 8, total: 13)
+        )
+    }
+}
+
+/// Made-up people and projects. In the "sing" scene, a teammate merges on the second read.
+extension DemoSource {
+    func me() async throws -> String { "voce" }
+    func title(repo: String, commit: String, by who: String?) async throws -> String? {
+        "Carrinho lembra os itens ao voltar"
+    }
+    func pulls(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> {
+        guard repo.hasSuffix("aurora-api") else { return Reply(value: []) }
+        return Reply(value: [event("p1", repo, "teo", .pullRequest, 540, "Limite de tentativas no login")])
+    }
+    func activity(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> {
+        guard repo.hasSuffix("aurora-web") else { return Reply(value: []) }
+        let old = [
+            event("a1", repo, "nara", .push, 1100, "Tela de pagamento nova"),
+            event("a2", repo, "davi", .branch, 4000, "Corrige link quebrado no guia"),
+        ]
+        let opened = Date.now.timeIntervalSince(started)
+        return Reply(
+            value: (scene == "sing" && opened > 5 ? [event("a3", repo, "lia", .merge, opened - 5, nil)] : []) + old
+        )
+    }
+    private func event(
+        _ id: String, _ repo: String, _ who: String, _ kind: TeamEvent.Kind, _ ago: Double, _ title: String?
+    ) -> TeamEvent {
+        TeamEvent(
+            id: id, repo: repo, who: who, kind: kind, date: .now.addingTimeInterval(-ago), branch: "main",
+            commit: "abc",
+            title: title, url: URL(string: "https://github.com/\(repo)")!)
+    }
+}
+
+/// `-panel bar` clicks the icon; `-panel light` and `-panel dark` show the panel in a loose window, to take pictures.
+@MainActor enum DemoPanel {
+    private static var window: NSPanel?
+
+    /// `-icons file.png` draws the menu bar icon in several situations, 6 times larger.
+    private static func photograph(to path: String) {
+        let times = [0, 0.3, 0.6, 1.15, 1.9]
+        let scenes = [
+            ("", ""), ("arrow.triangle.2.circlepath", "2"), ("checkmark.circle.fill", ""),
+            ("xmark.octagon.fill", ""),
+        ]
+        let sheet = NSImage(size: NSSize(width: 5 * 380, height: 4 * 130), flipped: true) { all in
+            NSColor(white: 0.9, alpha: 1).setFill()
+            all.fill()
+            for (row, scene) in scenes.enumerated() {
+                for (column, time) in times.enumerated() {
+                    let icon = StatusItem.photo(scene.0, scene.1, pose: Performance.pose(at: time))
+                    icon.draw(
+                        in: NSRect(
+                            x: Double(column) * 380 + 10, y: Double(row) * 130 + 8, width: icon.size.width * 6,
+                            height: icon.size.height * 6))
+                }
+            }
+            return true
+        }
+        guard let data = sheet.tiffRepresentation,
+            let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+        else { return }
+        try? png.write(to: URL(fileURLWithPath: path))
+    }
+
+    static func open(model: AppModel, item: StatusItem) {
+        if let path = UserDefaults.standard.string(forKey: "icons") { photograph(to: path) }
+        // `-listeners file.txt` lists the apps that are recording, to check the silence during calls.
+        if let path = UserDefaults.standard.string(forKey: "listeners") {
+            try? Singer.listeners.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        }
+        guard let look = UserDefaults.standard.string(forKey: "panel") else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if look == "bar" { return item.click() }
+            let view = PanelView().environment(model).background(.regularMaterial, in: .rect(cornerRadius: 14))
+                .padding(20)
+                .background(look == "light" ? Color(white: 0.8) : Color(white: 0.2))
+            let host = NSHostingView(rootView: view)
+            let panel = NSPanel(
+                contentRect: NSRect(origin: NSPoint(x: 60, y: 60), size: host.fittingSize),
+                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.appearance = NSAppearance(named: look == "light" ? .aqua : .darkAqua)
+            panel.contentView = host
+            panel.orderFrontRegardless()
+            window = panel
+            // `-snapshot file.png -wait 3` saves the panel after a few seconds and quits.
+            guard let path = UserDefaults.standard.string(forKey: "snapshot") else { return }
+            try? await Task.sleep(for: .seconds(max(1, UserDefaults.standard.double(forKey: "wait"))))
+            panel.setContentSize(host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            }
+            NSApp.terminate(nil)
+        }
+    }
+}
+#endif

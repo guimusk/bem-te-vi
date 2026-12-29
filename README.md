@@ -1,0 +1,177 @@
+<div align="center">
+  <img src="docs/bird.png" alt="The Bem-te-vi bird turns its face, sings and looks back at you" width="128" height="128">
+
+  <h1>Bem-te-vi</h1>
+
+  <p>A bird in your Mac's menu bar that sings when a teammate pushes something to GitHub,<br>
+  and keeps an eye on GitHub Actions for you.</p>
+
+  <p>
+    <a href="https://github.com/guimusk/bem-te-vi/actions/workflows/ci.yml"><img src="https://github.com/guimusk/bem-te-vi/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f7c325" alt="MIT license"></a>
+    <img src="https://img.shields.io/badge/macOS-15%2B-0d0d0d" alt="macOS 15+">
+    <img src="https://img.shields.io/badge/Swift-6-F05138" alt="Swift 6">
+  </p>
+</div>
+
+The *bem-te-vi* (great kiskadee) is a bird found all over Brazil, and its song sounds like its
+name: "bem te vi", *I saw you well*. Here it sits in the menu bar looking at you. When a teammate
+pushes a commit, opens a pull request or merges one, it turns its face, sings softly and looks
+back. One click shows who did what, and what is running on GitHub Actions.
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
+    <img src="docs/panel-light.png" alt="The panel: what the team pushed last, the runs under way with their current step, and the last ones that finished" width="420">
+  </picture>
+  <p><sub>Made-up people and projects, from the app's own demo.</sub></p>
+</div>
+
+> **Language note:** for now the app's interface is only in Portuguese (Brazil). Code, comments and
+> docs are in English.
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Getting started](#getting-started)
+- [Privacy](#privacy)
+- [Limits](#limits)
+- [Development](#development)
+- [Project layout](#project-layout)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Features
+
+**Your team**
+- The bird sings, and a notification says who did what: pushed a commit or a new branch, rewrote a
+  branch, opened a pull request or merged one. Click it to open GitHub.
+- The panel lists the latest four, with the title of the commit or pull request.
+- Pushing a branch and opening its pull request count as one thing, and bots are left out.
+- Your own pushes are silent, unless you ask for them.
+
+**A song that doesn't get in the way**
+- Quiet while an app is using the microphone, probably in a call, and while Focus is on.
+- One song for each person and branch every 5 minutes, and at least 20 seconds between songs. In
+  between, the bird moves without a sound.
+- Made from scratch by [`tools/song.py`](tools/song.py): no recording was used.
+- With Reduce Motion on, the bird changes its pose without the animation.
+
+**GitHub Actions**
+- What is running and queued, with the current step, how many are done, the time and the machine.
+- The last runs that finished, with the result and how long they took. Click any of them to open it.
+- The menu bar shows how many are running and, for a few seconds, how the last one ended.
+- Notifications when a run finishes and, if you want, when it starts.
+- When it can't read GitHub, it says so instead of claiming that nothing is running.
+
+## Requirements
+
+- macOS 15 (Sequoia) or later.
+- Xcode 16 or later, to build it. There is no ready-made download yet.
+- The [GitHub CLI](https://cli.github.com) (`gh`), logged in to an account that can read the
+  repositories you want to follow.
+
+## Getting started
+
+```bash
+gh auth login                    # only if you haven't yet
+git clone https://github.com/guimusk/bem-te-vi.git
+cd bem-te-vi
+./build.sh
+open dist/Bem-te-vi.app
+```
+
+Click the bird, choose **Adicionar projeto** (Add project) and type `owner/name` or paste the
+repository's link. macOS asks once whether Bem-te-vi may show notifications: that is also how it
+plays the song while respecting Focus.
+
+To keep it, move `dist/Bem-te-vi.app` to Applications and turn on **Abrir junto com o Mac** (Open
+with the Mac) in **Ajustes** (Settings).
+
+On a MacBook with a notch, menu bar icons that don't fit are hidden behind it. If you can't find the
+bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar.
+
+## Privacy
+
+- **It only reads, and only from GitHub.** The app talks to `api.github.com` and to nothing else. It
+  has no server, no account of its own and no analytics.
+- **It never saves your login.** It asks `gh` for the token you already have on this Mac, keeps it in
+  memory and sends it only to GitHub.
+- **It keeps almost nothing.** The list of repositories and your settings stay in the app's
+  preferences on this Mac. What the team did is held in memory and gone when you quit.
+- **It isn't for watching people.** There are no rankings, reports per person or "last seen".
+
+See [SECURITY.md](SECURITY.md) for what we care about most.
+
+## Limits
+
+- It asks GitHub about the team every minute, so the song can come up to a minute or so after the
+  push. Runs are read every 30 seconds, or every 12 while something is running.
+- GitHub allows 5,000 requests an hour for each person, shared with everything else that uses `gh`.
+  Answers that didn't change don't count. When little is left, the app slows down; near the end, it
+  stops until the limit renews and says so.
+- Each repository is read with up to three requests per round, so it is meant for the handful of
+  projects you work on, not for a whole organization.
+- News more than 10 minutes old, after the Mac sleeps for example, joins the list without a song.
+- Only github.com for now, not GitHub Enterprise Server. A pull request from a fork shows up when it
+  is opened, but later pushes to the fork don't.
+
+## Development
+
+```bash
+swift build                      # debug build
+scripts/test.sh                  # tests (works with Xcode or with only the Command Line Tools)
+./build.sh                       # release build and app bundle
+./build.sh debug                 # a separate app that also has the demo screens
+open -n "dist/Bem-te-vi (debug).app" --args -demo running
+```
+
+The demo uses made-up people and projects and never talks to GitHub: it is the way to work on the
+interface. [CONTRIBUTING.md](CONTRIBUTING.md) lists its scenes and how to take pictures of them.
+
+The bird is drawn in code, from the same outlines in the menu bar, the panel and the app icon:
+
+```bash
+swift run birdtool frames /tmp/frames.png    # frames of the animation, side by side
+swift run birdtool song docs/bird.png        # the animated picture at the top of this page
+```
+
+## Project layout
+
+```
+Sources/BirdKit/         The bird
+  Pose.swift             The face at each moment of the song
+  Shapes.swift           The outlines for a pose: a striped ball that can turn
+  BirdDrawing.swift      Draws them, in color or in a single color for the menu bar
+Sources/BirdCore/        What the app knows, without any interface
+  GHToken.swift          Asks gh for the login
+  GitHubClient.swift     Requests to GitHub and what its answers mean
+  Models.swift           Runs, their progress, errors and the request limit
+  Monitor.swift          Follows GitHub Actions
+  TeamMonitor.swift      Follows what the team pushes
+  Team.swift             What counts as news, and when the bird sings
+  Rules.swift            What changed between two reads, how often to read, and wording
+Sources/BemTeVi/         The app
+  App.swift              Entry point, settings and what to announce
+  StatusItem.swift       The menu bar icon
+  PanelView.swift        The panel
+  SettingsView.swift     The settings
+  BirdView.swift         The panel's bird
+  Singer.swift           Plays the song and moves the bird, and stays quiet in calls
+  Notifier.swift         Notifications
+  Demo.swift             The demo, only in debug builds
+Sources/birdtool/        Draws the app icon and pictures of the bird
+Tests/                   Swift Testing suites
+scripts/                 Test runner and commit helper
+tools/song.py            Makes the song
+```
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Found a security issue? See [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © Guilherme Kollet

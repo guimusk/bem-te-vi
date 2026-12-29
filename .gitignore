@@ -1,0 +1,11 @@
+# Swift
+.build/
+dist/
+*.xcodeproj/
+.swiftpm/
+xcuserdata/
+
+# Local tooling
+.claude/
+.wrangler/
+.DS_Store

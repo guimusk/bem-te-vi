@@ -1,0 +1,25 @@
+# Security Policy
+
+## Reporting a vulnerability
+
+Please do not open a public issue. Use GitHub's **Report a vulnerability** button in the
+repository's Security tab to send a private report, and include steps to reproduce.
+
+## What matters most here
+
+Bem-te-vi uses the GitHub login that `gh` keeps on your Mac, which can often do much more than read.
+So we especially care about:
+
+- **The token leaking**: to a file, a log, a crash report or any address other than
+  `https://api.github.com`. It is asked from `gh auth token`, kept in memory only and never follows a
+  redirect to another host.
+- **The app changing something on GitHub.** It only makes `GET` requests; any other kind is a bug.
+- **Private names leaking**: repositories, branches, people and titles never leave the Mac and never
+  reach the system log.
+- **Text from GitHub being trusted.** Titles, branches and names are written by other people. They are
+  only ever shown as text, and only `https://github.com` links are opened.
+
+## What it doesn't protect against
+
+- Malware running as your user. It could ask `gh` for the token by itself.
+- Someone using your unlocked Mac: the panel shows what your account can read.
