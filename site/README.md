@@ -1,6 +1,6 @@
 # Bem-te-vi site
 
-The page for `bem-te-vi.serkover.com`, in Portuguese. Plain HTML, CSS and JavaScript, with no build step.
+The page for `bemtevi.serkover.com`, in Portuguese. Plain HTML, CSS and JavaScript, with no build step.
 
 | File | What it holds |
 | --- | --- |

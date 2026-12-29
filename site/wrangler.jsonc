@@ -1,5 +1,5 @@
 {
-  // The Bem-te-vi site at bem-te-vi.serkover.com: static files only, served by Cloudflare.
+  // The Bem-te-vi site at bemtevi.serkover.com: static files only, served by Cloudflare.
   // Publish: npx wrangler deploy --config site/wrangler.jsonc
   "name": "bem-te-vi-site",
   "compatibility_date": "2026-12-01",
@@ -8,5 +8,5 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none"
   },
-  "routes": [{ "pattern": "bem-te-vi.serkover.com", "custom_domain": true }]
+  "routes": [{ "pattern": "bemtevi.serkover.com", "custom_domain": true }]
 }
