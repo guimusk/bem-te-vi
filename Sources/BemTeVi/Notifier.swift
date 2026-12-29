@@ -1,7 +1,7 @@
 import AppKit
 import BirdCore
 import OSLog
-import UserNotifications
+@preconcurrency import UserNotifications
 
 @MainActor @Observable
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {

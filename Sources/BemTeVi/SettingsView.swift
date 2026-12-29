@@ -63,7 +63,8 @@ struct SettingsView: View {
                 }
             }
             Toggle("Mostrar a etapa ao lado do ícone", isOn: $model.stepInBar)
-            Toggle("Abrir junto com o Mac", isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin))
+            // A closure, not `set: setOpenAtLogin`: that form crashes the compiler in Xcode 16.
+            Toggle("Abrir junto com o Mac", isOn: Binding(get: { openAtLogin }, set: { setOpenAtLogin($0) }))
             if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
         }
     }
