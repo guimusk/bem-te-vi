@@ -34,8 +34,9 @@ struct Shapes {
         }
         /// Points on the head's edge between two others, the short way around.
         func edge(_ a: CGPoint, _ b: CGPoint) -> [CGPoint] {
-            let start = atan2(a.y, a.x)
-            var end = atan2(b.y, b.x)
+            // Spelled out as Double: with CGFloat in the mix, Xcode 16 can't choose between two `cos`.
+            let start = atan2(Double(a.y), Double(a.x))
+            var end = atan2(Double(b.y), Double(b.x))
             if end - start > .pi { end -= 2 * .pi }
             if start - end > .pi { end += 2 * .pi }
             return (1...23).map {
