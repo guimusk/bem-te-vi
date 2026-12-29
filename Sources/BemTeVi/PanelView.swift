@@ -2,38 +2,30 @@ import BirdCore
 import SwiftUI
 
 struct PanelView: View {
-    enum Page: String { case runs, settings, projects }
+    enum Page: String { case runs, projects }
 
     #if DEBUG
     @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .runs
     #else
     @State private var page = Page.runs
     #endif
-    /// Where the way back from the projects leads.
-    @State private var before = Page.runs
 
     var body: some View {
         Group {
             switch page {
-            case .runs: RunsView(open: open)
-            case .settings: SettingsView(openProjects: { open(.projects) }, close: { page = .runs })
-            case .projects: ProjectsView(close: { page = before })
+            case .runs: RunsView(choose: { page = .projects })
+            case .projects: ProjectsView(close: { page = .runs })
             }
         }
         .frame(width: 380)
         .onDisappear { page = .runs }
-    }
-
-    private func open(_ next: Page) {
-        before = page
-        page = next
     }
 }
 
 private struct RunsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let open: (PanelView.Page) -> Void
+    let choose: () -> Void
     /// The item showing its details. One at a time, so the list doesn't get lost.
     #if DEBUG
     @State private var expanded = UserDefaults.standard.string(forKey: "open")
@@ -78,7 +70,7 @@ private struct RunsView: View {
         let monitor = model.monitor
         return VStack(alignment: .leading, spacing: 0) {
             if model.follows.isEmpty {
-                StartView(choose: { open(.projects) })
+                StartView(choose: choose)
             } else if let notice = model.notice {
                 NoticeView(notice: notice)
             }
@@ -153,8 +145,8 @@ private struct RunsView: View {
                 model.team.refresh()
             }
             .disabled(model.follows.isEmpty)
-            Button("Projetos", systemImage: "folder") { open(.projects) }
-            Button("Ajustes", systemImage: "gearshape") { open(.settings) }
+            Button("Projetos", systemImage: "folder") { choose() }
+            Button("Ajustes", systemImage: "gearshape") { model.openSettings() }
             Spacer()
             Button("Sair") { NSApp.terminate(nil) }
         }

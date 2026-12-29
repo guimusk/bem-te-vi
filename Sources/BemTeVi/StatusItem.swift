@@ -42,6 +42,7 @@ final class StatusItem: NSObject {
         guard let button = item.button else { return }
         if popover.isShown { return popover.performClose(nil) }
         NSApp.activate()
+        popover.appearance = model.look.appearance
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }

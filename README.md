@@ -63,7 +63,8 @@ back. One click shows who did what, and what is running on GitHub Actions.
 </picture>
 
 **A song that doesn't get in the way**
-- Quiet while an app is using the microphone, probably in a call, and while Focus is on.
+- Quiet while an app is using the microphone, probably in a call, and while Focus is on. You can also
+  pick quiet hours: notifications still show up, without any sound.
 - One song for each person and branch every 5 minutes, and at least 20 seconds between songs. In
   between, the bird moves without a sound.
 - Made from scratch by [`tools/song.py`](tools/song.py): no recording was used.
@@ -75,7 +76,7 @@ back. One click shows who did what, and what is running on GitHub Actions.
 - Click any item to open its details in place: the message, commits and files of what a teammate did, or each
   job of a run and the step where it failed. From there, one button opens it on GitHub (⌘-click goes straight).
 - The menu bar icon shows how far each run is and, for a few seconds, how it ended.
-- Notifications when a run finishes and, if you want, when it starts.
+- Notifications when a run finishes (always, only when it fails or never) and, if you want, when it starts.
 - When it can't read GitHub, it says so instead of claiming that nothing is running.
 
 The icon comes in four styles. Pick one in **Ajustes** (Settings):
@@ -120,7 +121,8 @@ To keep it, move `dist/Bem-te-vi.app` to Applications and turn on **Abrir junto 
 with the Mac) in **Ajustes** (Settings).
 
 On a MacBook with a notch, menu bar icons that don't fit are hidden behind it. If you can't find the
-bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar.
+bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or open the app again: that
+shows its settings.
 
 ## Privacy
 
@@ -193,6 +195,7 @@ Sources/BirdCore/        What the app knows, without any interface
   TeamMonitor.swift      Follows what the team pushes
   Team.swift             What counts as news, and when the bird sings
   Details.swift          What is behind a news item, read when it is opened
+  Alerts.swift           Which runs are worth telling about, and the quiet hours
   Rules.swift            What changed between two reads, how often to read, and wording
 Sources/BemTeVi/         The app
   App.swift              Entry point, settings and what to announce
@@ -200,7 +203,10 @@ Sources/BemTeVi/         The app
   PanelView.swift        The panel
   DetailsView.swift      What an open item shows
   ProjectsView.swift     Where the projects are picked
-  SettingsView.swift     The settings
+  SettingsWindow.swift   The window of the settings
+  SettingsView.swift     The settings, by sections in a sidebar
+  SettingsRows.swift     The cards and rows the sections are made of
+  Theme.swift            The look of the settings: colors, buttons and switches
   BarStylePicker.swift   The choice of icon style
   BirdView.swift         The panel's bird
   Singer.swift           Plays the song and moves the bird, and stays quiet in calls

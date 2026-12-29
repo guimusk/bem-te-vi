@@ -11,19 +11,37 @@ struct BemTeViApp: App {
     // The app lives in its menu bar icon.
     // This empty scene is here so macOS creates the Edit menu, for pasting in text fields.
     var body: some Scene {
-        // Without the Command+comma shortcut, which would open the empty window: the settings are in the panel.
-        Settings { EmptyView() }.commands { CommandGroup(replacing: .appSettings) {} }
+        // Command+comma opens our own window instead of the empty one.
+        Settings { EmptyView() }.commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Ajustes…") { delegate.openSettings() }.keyboardShortcut(",")
+            }
+        }
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItem?
+    private var settings: SettingsWindow?
+
+    func openSettings() { settings?.show() }
+
+    /// Opening the app again, from the Finder or Spotlight, shows the settings: with the icon hidden behind the
+    /// notch, there would be no other way in.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        openSettings()
+        return false
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = AppModel()
         let item = StatusItem(model: model)
         statusItem = item
+        let settings = SettingsWindow(model: model)
+        self.settings = settings
+        model.openSettings = { [weak settings] in settings?.show() }
+        model.onLook = { [weak settings] in settings?.applyLook() }
         #if DEBUG
         DemoPanel.open(model: model, item: item)
         #endif
@@ -58,7 +76,26 @@ final class AppModel {
         }
     }
     var notifyStart: Bool { didSet { store.set(notifyStart, forKey: "notifyStart") } }
-    var notifyFinish: Bool { didSet { store.set(notifyFinish, forKey: "notifyFinish") } }
+    var finishAlert: FinishAlert { didSet { store.set(finishAlert.rawValue, forKey: "finishAlert") } }
+    var quiet: QuietHours {
+        didSet {
+            store.set(quiet.isOn, forKey: "quiet")
+            store.set(quiet.from, forKey: "quietFrom")
+            store.set(quiet.to, forKey: "quietTo")
+        }
+    }
+    var look: Look {
+        didSet {
+            store.set(look.rawValue, forKey: "look")
+            onLook()
+        }
+    }
+    /// The tab on screen, kept while the app is open.
+    var settingsTab = SettingsTab.general
+    private(set) var account = Account.checking
+    @ObservationIgnored var openSettings: () -> Void = {}
+    @ObservationIgnored var onLook: () -> Void = {}
+    @ObservationIgnored private let me: @Sendable () async throws -> String
 
     /// Shows the step's name beside the icon. Off at first: when it doesn't fit, macOS hides the whole icon.
     var stepInBar: Bool { didSet { store.set(stepInBar, forKey: "stepInBar") } }
@@ -69,7 +106,7 @@ final class AppModel {
 
     init() {
         // The song is the star: CI notifications start with the end of runs only.
-        store.register(defaults: ["notifyStart": false, "notifyFinish": true, "notifyTeam": true, "teamSound": true])
+        store.register(defaults: ["notifyStart": false, "notifyTeam": true, "teamSound": true])
         notifyTeam = store.bool(forKey: "notifyTeam")
         teamSound = store.bool(forKey: "teamSound")
         let mine = store.bool(forKey: "includeMine")
@@ -77,10 +114,17 @@ final class AppModel {
         stepInBar = store.bool(forKey: "stepInBar")
         barStyle = BarStyle(saved: store.string(forKey: "barStyle"))
         notifyStart = store.bool(forKey: "notifyStart")
-        notifyFinish = store.bool(forKey: "notifyFinish")
+        finishAlert = FinishAlert(
+            saved: store.string(forKey: "finishAlert"), before: store.object(forKey: "notifyFinish") as? Bool)
+        let standard = QuietHours()
+        quiet = QuietHours(
+            isOn: store.bool(forKey: "quiet"), from: store.object(forKey: "quietFrom") as? Int ?? standard.from,
+            to: store.object(forKey: "quietTo") as? Int ?? standard.to)
+        look = store.string(forKey: "look").flatMap(Look.init) ?? .system
         #if DEBUG
         if let scene = store.string(forKey: "demo") {
             let demo = DemoSource(scene: scene)
+            me = { try await demo.me() }
             let follows = scene == "empty" ? [] : DemoSource.follows
             self.follows = follows
             monitor = Monitor(repos: Self.withRuns(follows), source: demo)
@@ -99,6 +143,7 @@ final class AppModel {
             saved: store.data(forKey: "follows"), names: store.stringArray(forKey: "repos"))
         self.follows = follows
         let source = GitHubClient()
+        me = { try await source.me() }
         monitor = Monitor(repos: Self.withRuns(follows), source: source)
         team = TeamMonitor(follows: follows, source: source, includeMine: mine)
         catalog = Catalog(source: source)
@@ -163,6 +208,33 @@ final class AppModel {
 
     private static func withRuns(_ follows: [Follow]) -> [String] { follows.filter { $0.sees(.runs) }.map(\.repo) }
 
+    // MARK: - Settings
+
+    func checkAccount() async {
+        account = .checking
+        // A task of its own: changing tabs halfway would show an error nobody caused.
+        let request = Task { [me] in try await me() }
+        do { account = .ready(try await request.value) } catch {
+            account = .failed(error as? FetchError ?? .unreachable)
+        }
+    }
+
+    /// The same way a real one goes, so what the person sees and hears is what they will get.
+    func testAlert() { Task { await notifier.sendTest(sings: teamSound && !quiet.covers(.now)) } }
+
+    /// The projects stay, and so does opening with the Mac, which macOS keeps.
+    func resetSettings() {
+        notifyTeam = true
+        teamSound = true
+        includeMine = false
+        notifyStart = false
+        finishAlert = .always
+        quiet = QuietHours()
+        look = .system
+        stepInBar = false
+        barStyle = BarStyle(saved: nil)
+    }
+
     // MARK: - News
 
     /// Counts and run ids only: repository names stay out of the system log. To look at it later:
@@ -175,7 +247,7 @@ final class AppModel {
         Task {
             // Notifications may have been allowed or blocked in System Settings since last time.
             await notifier.check()
-            let sings = singer.ask(works: Set(news.map(\.work)), soundOn: teamSound) == .sing
+            let sings = singer.ask(works: Set(news.map(\.work)), soundOn: teamSound && !quiet.covers(.now)) == .sing
             guard notifier.ready, await notifier.send(news, sings: sings) else {
                 return singer.perform(withSound: sings)
             }
@@ -191,10 +263,10 @@ final class AppModel {
         switch change {
         case .started(let run):
             log.notice("started \(run.id, privacy: .public)")
-            if notifyStart, notifies(run) { notifier.send(run) }
+            if notifyStart, notifies(run) { notifier.send(run, silent: true) }
         case .finished(let run):
             log.notice("finished \(run.id, privacy: .public) \(run.conclusion ?? "", privacy: .public)")
-            if notifyFinish, notifies(run) { notifier.send(run) }
+            if finishAlert.wants(run.outcome), notifies(run) { notifier.send(run, silent: quiet.covers(.now)) }
             showResult(run)
         }
     }

@@ -7,18 +7,18 @@ struct BarStylePicker: View {
     private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("CI na barra de menus").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 7) {
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(BarStyle.allCases) { style in BarStyleCard(style: style, selection: $selection) }
             }
-            // Room for the longest text is set aside, so the panel doesn't change height with each choice.
+            // Room for the longest text is set aside, so the page doesn't move with each choice.
             ZStack(alignment: .topLeading) {
                 ForEach(BarStyle.allCases) { style in
                     Text(style.summary).opacity(style == selection ? 1 : 0).accessibilityHidden(true)
                 }
             }
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, SettingsGroup<EmptyView>.inset)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("CI na barra de menus")
@@ -34,29 +34,27 @@ private struct BarStyleCard: View {
     @State private var hovering = false
 
     private var chosen: Bool { style == selection }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
 
     var body: some View {
         Button {
             selection = style
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 10) {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { time in
                     sample(BarDemo.frame(style, at: time.date.timeIntervalSince(opened), calm: reduceMotion))
                 }
                 .frame(height: 26)
-                HStack(spacing: 4) {
-                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                        .contentTransition(.symbolEffect(.replace))
-                    Text(style.name)
+                HStack(spacing: 5) {
+                    Text(style.name).font(.system(size: 13, weight: chosen ? .semibold : .medium))
+                    if chosen { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
                 }
-                .font(.callout)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(.primary.opacity(chosen ? 0.09 : hovering ? 0.07 : 0.04), in: .rect(cornerRadius: 9))
-            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.tint, lineWidth: 1.5).opacity(chosen ? 1 : 0) }
-            .contentShape(.rect(cornerRadius: 9))
+            .padding(.top, 18).padding(.bottom, 13)
+            .background(Theme.paper.opacity(chosen ? 0.1 : hovering ? 0.08 : 0.05), in: shape)
+            .overlay { shape.strokeBorder(Theme.paper.opacity(chosen ? 0.9 : 0), lineWidth: 1.5) }
+            .contentShape(shape)
         }
         .buttonStyle(CardPress())
         .onHover { hovering = $0 }
