@@ -144,7 +144,7 @@ final class StatusItem: NSObject {
     private func paint() {
         let now = Self.now
         let frame = animator.frame(at: now)
-        let singing = model.singer.started != nil
+        let singing = model.singer.current != nil
         let still = Self.reduceMotion
         if singing || frame != painted {
             let image = Self.image(frame, pose: singing ? model.singer.pose(at: .now, reduceMotion: still) : nil)

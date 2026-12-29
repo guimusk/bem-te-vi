@@ -10,10 +10,10 @@ struct BirdView: View {
     var body: some View {
         let singer = model.singer
         Button {
-            singer.perform(withSound: true)
+            singer.perform(.commit, withSound: true)
         } label: {
             // While still, the timeline sleeps and costs nothing.
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: singer.started == nil || reduceMotion)) { time in
+            TimelineView(.animation(minimumInterval: 1 / 60, paused: singer.current == nil || reduceMotion)) { time in
                 let pose = singer.pose(at: time.date, reduceMotion: reduceMotion)
                 Canvas { context, size in
                     context.withCGContext { BirdDrawing.icon(pose, in: $0, side: size.width) }

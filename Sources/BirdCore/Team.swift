@@ -171,31 +171,3 @@ public enum Team {
         return items.filter { seen.insert($0).inserted }
     }
 }
-
-/// Decides when the bird sings. Kept apart from the sound so it can be tested.
-public struct SongRules: Sendable {
-    public enum Answer: Sendable, Equatable {
-        case sing
-        /// Shows the movement, without sound.
-        case quiet
-    }
-    /// Between one song and the next, whoever it is for.
-    public static let pause: TimeInterval = 20
-    /// For the same person on the same branch: four fixes pushed in five minutes get a single song.
-    public static let sameWork: TimeInterval = 300
-    private var last: Date?
-    private var sung: [String: Date] = [:]
-
-    public init() {}
-
-    public mutating func ask(works: Set<String>, now: Date, soundOn: Bool, inCall: Bool) -> Answer {
-        guard soundOn, !inCall else { return .quiet }
-        // A clock set back can't silence the bird forever.
-        if let last, (0..<Self.pause).contains(now.timeIntervalSince(last)) { return .quiet }
-        sung = sung.filter { (0..<Self.sameWork).contains(now.timeIntervalSince($0.value)) }
-        guard works.contains(where: { sung[$0] == nil }) else { return .quiet }
-        for work in works { sung[work] = now }
-        last = now
-        return .sing
-    }
-}

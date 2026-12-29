@@ -66,9 +66,10 @@ final class AppModel {
     /// The choices of a project taken off the list, in case it comes back before the app quits.
     @ObservationIgnored private var setAside: [String: Follow] = [:]
 
-    /// Sing and notify when a teammate pushes something.
+    /// Notify when a teammate pushes something.
     var notifyTeam: Bool { didSet { store.set(notifyTeam, forKey: "notifyTeam") } }
-    var teamSound: Bool { didSet { store.set(teamSound, forKey: "teamSound") } }
+    /// The sounds that were turned off. Their notifications still come, quietly.
+    var muted: Set<Cue> { didSet { store.set(MutedCues.names(muted), forKey: "mutedSounds") } }
     var includeMine: Bool {
         didSet {
             store.set(includeMine, forKey: "includeMine")
@@ -105,10 +106,10 @@ final class AppModel {
     private(set) var ended: [Run] = []
 
     init() {
-        // The song is the star: CI notifications start with the end of runs only.
-        store.register(defaults: ["notifyStart": false, "notifyTeam": true, "teamSound": true])
+        store.register(defaults: ["notifyStart": true, "notifyTeam": true])
         notifyTeam = store.bool(forKey: "notifyTeam")
-        teamSound = store.bool(forKey: "teamSound")
+        muted = MutedCues.read(
+            saved: store.stringArray(forKey: "mutedSounds"), teamSound: store.object(forKey: "teamSound") as? Bool)
         let mine = store.bool(forKey: "includeMine")
         includeMine = mine
         stepInBar = store.bool(forKey: "stepInBar")
@@ -133,8 +134,7 @@ final class AppModel {
             details = DetailsReader(source: demo)
             team.onNews = { [weak self] in self?.announce($0) }
             team.start()
-            monitor.onChange = { [weak self] change in if case .finished(let run) = change { self?.showResult(run) }
-            }
+            monitor.onChange = { [weak self] change in self?.announce(change) }
             monitor.start()
             return
         }
@@ -149,7 +149,7 @@ final class AppModel {
         catalog = Catalog(source: source)
         details = DetailsReader(source: source)
         team.onNews = { [weak self] in self?.announce($0) }
-        notifier.onTeam = { [weak self] in self?.singer.perform() }
+        notifier.onShow = { [weak self] cue in self?.singer.perform(cue) }
         monitor.onChange = { [weak self] change in self?.announce(change) }
         // Without this, macOS delays the requests of a windowless app by several minutes. The Mac can still sleep.
         activity = ProcessInfo.processInfo.beginActivity(
@@ -220,14 +220,16 @@ final class AppModel {
     }
 
     /// The same way a real one goes, so what the person sees and hears is what they will get.
-    func testAlert() { Task { await notifier.sendTest(sings: teamSound && !quiet.covers(.now)) } }
+    func testAlert() { Task { await notifier.sendTest(sound: isHeard(.commit)) } }
+
+    private func isHeard(_ cue: Cue) -> Bool { !muted.contains(cue) && !quiet.covers(.now) }
 
     /// The projects stay, and so does opening with the Mac, which macOS keeps.
     func resetSettings() {
         notifyTeam = true
-        teamSound = true
+        muted = []
         includeMine = false
-        notifyStart = false
+        notifyStart = true
         finishAlert = .always
         quiet = QuietHours()
         look = .system
@@ -243,19 +245,8 @@ final class AppModel {
 
     private func announce(_ news: [TeamEvent]) {
         log.notice("team news: \(news.count)")
-        guard notifyTeam else { return }
-        Task {
-            // Notifications may have been allowed or blocked in System Settings since last time.
-            await notifier.check()
-            let sings = singer.ask(works: Set(news.map(\.work)), soundOn: teamSound && !quiet.covers(.now)) == .sing
-            guard notifier.ready, await notifier.send(news, sings: sings) else {
-                return singer.perform(withSound: sings)
-            }
-            // The movement starts with the sound, when macOS says it showed it (`onTeam`).
-            // If it doesn't, the movement starts here.
-            try? await Task.sleep(for: .milliseconds(250))
-            singer.perform()
-        }
+        guard notifyTeam, let cue = news.map(\.cue).max() else { return }
+        tell(cue, works: Set(news.map(\.work))) { [notifier] in await notifier.send(news, cue: cue, sound: $0) }
     }
 
     private func announce(_ change: Change) {
@@ -263,11 +254,39 @@ final class AppModel {
         switch change {
         case .started(let run):
             log.notice("started \(run.id, privacy: .public)")
-            if notifyStart, notifies(run) { notifier.send(run, silent: true) }
+            if notifyStart, notifies(run) { tell(run) }
         case .finished(let run):
             log.notice("finished \(run.id, privacy: .public) \(run.conclusion ?? "", privacy: .public)")
-            if finishAlert.wants(run.outcome), notifies(run) { notifier.send(run, silent: quiet.covers(.now)) }
+            if finishAlert.wants(run.outcome), notifies(run) { tell(run) }
             showResult(run)
+        }
+    }
+
+    private func tell(_ run: Run) {
+        guard let cue = run.cue else {
+            // Neither good nor bad news: only the words.
+            Task { [notifier] in await notifier.send(run, sound: false) }
+            return
+        }
+        tell(cue) { [notifier] in await notifier.send(run, sound: $0) }
+    }
+
+    /// Notifies and moves the bird, with or without the sound. `send` answers whether macOS took the notification.
+    private func tell(_ cue: Cue, works: Set<String> = [], send: @escaping (Bool) async -> Bool) {
+        Task {
+            // Notifications may have been allowed or blocked in System Settings since last time.
+            await notifier.check()
+            var sound = false
+            if case .sound(let wait) = singer.ask(cue, works: works, soundOn: isHeard(cue)) {
+                sound = true
+                // The one before it, less important, gets to finish.
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            }
+            guard notifier.ready, await send(sound) else { return singer.perform(cue, withSound: sound) }
+            // The movement starts with the sound, when macOS says it showed it (`onShow`).
+            // If it doesn't, the movement starts here.
+            try? await Task.sleep(for: .milliseconds(250))
+            singer.perform(cue)
         }
     }
 
