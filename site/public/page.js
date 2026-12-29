@@ -35,16 +35,16 @@ const SYMBOLS = {
 
 const ACTIONS = { push: 'subiu commit', pull: 'abriu um PR', merge: 'fez merge' };
 let news = [
-  { who: 'teo', kind: 'pull', title: 'Limite de tentativas no login', repo: 'aurora-api', age: 9 },
-  { who: 'nara', kind: 'push', title: 'Troca de idioma sem reiniciar', repo: 'aurora-ios', age: 18 },
+  { who: 'joao', kind: 'pull', title: 'Limite de tentativas no login', repo: 'aurora-api', age: 9 },
+  { who: 'gabriel', kind: 'push', title: 'Troca de idioma sem reiniciar', repo: 'aurora-ios', age: 18 },
   { who: 'davi', kind: 'push', title: 'Corrige link quebrado no guia', repo: 'aurora-docs', age: 42 },
   { who: 'lia', kind: 'pull', title: 'Botão de compra no celular', repo: 'aurora-web', age: 58 },
 ];
 const COMING = [
   { who: 'lia', kind: 'merge', title: 'Carrinho lembra os itens ao voltar', repo: 'aurora-web' },
   { who: 'davi', kind: 'pull', title: 'Guia de primeiros passos', repo: 'aurora-docs' },
-  { who: 'teo', kind: 'merge', title: 'Limite de tentativas no login', repo: 'aurora-api' },
-  { who: 'nara', kind: 'push', title: 'Animação ao abrir o menu', repo: 'aurora-ios' },
+  { who: 'joao', kind: 'merge', title: 'Limite de tentativas no login', repo: 'aurora-api' },
+  { who: 'gabriel', kind: 'push', title: 'Animação ao abrir o menu', repo: 'aurora-ios' },
 ];
 let arrived = 0;
 

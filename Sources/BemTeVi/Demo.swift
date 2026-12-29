@@ -69,12 +69,12 @@ extension DemoSource {
     }
     func pulls(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> {
         guard repo.hasSuffix("aurora-api") else { return Reply(value: []) }
-        return Reply(value: [event("p1", repo, "teo", .pullRequest, 540, "Limite de tentativas no login")])
+        return Reply(value: [event("p1", repo, "joao", .pullRequest, 540, "Limite de tentativas no login")])
     }
     func activity(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> {
         guard repo.hasSuffix("aurora-web") else { return Reply(value: []) }
         let old = [
-            event("a1", repo, "nara", .push, 1100, "Tela de pagamento nova"),
+            event("a1", repo, "gabriel", .push, 1100, "Tela de pagamento nova"),
             event("a2", repo, "davi", .branch, 4000, "Corrige link quebrado no guia"),
         ]
         let opened = Date.now.timeIntervalSince(started)
