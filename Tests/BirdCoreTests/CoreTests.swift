@@ -44,6 +44,36 @@ final class FakeSource: RunsSource, @unchecked Sendable {
     }
 }
 
+@Suite struct LineupTests {
+    /// Adding a repository must not hide the runs of the others while it is read for the first time.
+    @Test func whatIsRunningStaysWhileANewRepositoryIsRead() {
+        #expect(Rules.icon(loaded: false, busy: 2, lastFailed: false, notice: nil, partial: false) == .busy(2))
+        #expect(Rules.icon(loaded: false, busy: 0, lastFailed: true, notice: nil, partial: false) == .loading)
+    }
+
+    @Test func theLabelTellsWaitingFromRunning() {
+        #expect(Words.load(running: 0, queued: 1) == "1 na fila")
+        #expect(Words.load(running: 2, queued: 0) == "2 rodando")
+        #expect(Words.load(running: 1, queued: 3) == "1 rodando, 3 na fila")
+    }
+
+    @Test func theProgressIsNeverDrawnFullWhileItRuns() {
+        #expect(RunProgress(machines: [], done: 8, total: 8).drawn == 0.88)
+        #expect(RunProgress(machines: [], done: 1, total: 4).drawn == 0.25)
+    }
+
+    @Test func keepsTheOrderAndNeverShowsARunTwice() {
+        let active = [make(3, "in_progress"), make(1, "queued"), make(4, "waiting"), make(2, "in_progress")]
+        #expect(Rules.lineup(active: active, ended: []).map(\.runID) == [1, 2, 3])
+        // The one that ended stays in its place, even if an old reading still says it is running.
+        let ended = Rules.lineup(active: active, ended: [make(2, "completed", "success")])
+        #expect(ended.map(\.runID) == [1, 2, 3] && ended[1].isFinished)
+        // Running it again counts as another run.
+        #expect(
+            Rules.lineup(active: [make(2, "queued", attempt: 2)], ended: [make(2, "completed", "failure")]).count == 2)
+    }
+}
+
 @Suite struct ChangeTests {
     @Test func firstReadIsSilent() {
         #expect(Rules.changes(from: nil, lastRead: nil, to: [make(1, "in_progress")], now: t0).isEmpty)

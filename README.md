@@ -61,9 +61,26 @@ back. One click shows who did what, and what is running on GitHub Actions.
 **GitHub Actions**
 - What is running and queued, with the current step, how many are done, the time and the machine.
 - The last runs that finished, with the result and how long they took. Click any of them to open it.
-- The menu bar shows how many are running and, for a few seconds, how the last one ended.
+- The menu bar icon shows how far each run is and, for a few seconds, how it ended.
 - Notifications when a run finishes and, if you want, when it starts.
 - When it can't read GitHub, it says so instead of claiming that nothing is running.
+
+The icon comes in four styles. Pick one in **Ajustes** (Settings):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/styles-dark.png">
+  <img src="docs/styles-light.png" alt="The four styles in Settings: a ring around the bird, the bird glancing at a number, a ring beside the bird and eggs beside the bird" width="362">
+</picture>
+
+| Style | How it shows the runs |
+| --- | --- |
+| **Anel no rosto** (ring on the face) | One stretch of the ring for each run. Takes the least room |
+| **De olho** (keeping an eye) | The bird glances at the number of runs from time to time |
+| **Anel ao lado** (ring beside it) | The bird stays still, and a ring closes beside it |
+| **Ovinhos** (little eggs) | One egg for each run, filling up as the steps go by |
+
+Each result has its own sign, not only a color. The icon stays still while nothing is running, with
+Reduce Motion on and in Low Power Mode.
 
 ## Requirements
 
@@ -144,6 +161,11 @@ Sources/BirdKit/         The bird
   Pose.swift             The face at each moment of the song
   Shapes.swift           The outlines for a pose: a striped ball that can turn
   BirdDrawing.swift      Draws them, in color or in a single color for the menu bar
+  BarStyle.swift         The four styles of the menu bar icon
+  BarScene.swift         What the icon has to show: the runs and how they ended
+  BarAnimator.swift      The movement from one situation to the next
+  BarDrawing.swift       Draws the icon
+  BarDemo.swift          The sample of each style in Settings
 Sources/BirdCore/        What the app knows, without any interface
   GHToken.swift          Asks gh for the login
   GitHubClient.swift     Requests to GitHub and what its answers mean
@@ -157,6 +179,7 @@ Sources/BemTeVi/         The app
   StatusItem.swift       The menu bar icon
   PanelView.swift        The panel
   SettingsView.swift     The settings
+  BarStylePicker.swift   The choice of icon style
   BirdView.swift         The panel's bird
   Singer.swift           Plays the song and moves the bird, and stays quiet in calls
   Notifier.swift         Notifications

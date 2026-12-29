@@ -24,6 +24,7 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         options
+                        BarStylePicker(selection: Bindable(model).barStyle)
                         repositories
                     }
                 }

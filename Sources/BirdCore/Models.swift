@@ -121,6 +121,8 @@ public struct RunProgress: Sendable, Equatable {
         total = steps.count
     }
 
+    /// What the drawings use: never full while it runs.
+    public var drawn: Double { min(0.88, fraction) }
     public var fraction: Double { max(reached, total == 0 ? 0 : Double(done) / Double(total)) }
 }
 

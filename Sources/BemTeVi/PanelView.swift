@@ -101,9 +101,7 @@ private struct RunsView: View {
         case .busy(let count):
             {
                 let running = model.monitor.active.count(where: \.isRunning)
-                let queued = count - running
-                if queued == 0 { return "\(running) rodando" }
-                return running == 0 ? "\(queued) na fila" : "\(running) rodando, \(queued) na fila"
+                return Words.load(running: running, queued: count - running)
             }()
         }
     }
@@ -223,6 +221,38 @@ private struct NoticeView: View {
     }
 }
 
+/// How far a run is: solid for the steps that are done, breathing for the current one. Never full while it runs.
+private struct ProgressRing: View {
+    let progress: RunProgress?
+    let breathes: Bool
+
+    private var done: Double { progress?.drawn ?? 0 }
+    private var next: Double {
+        guard let progress, progress.total > 0 else { return 1 }
+        guard progress.done < progress.total else { return done }
+        return min(0.94, done + max(0.06, 1 / Double(progress.total)))
+    }
+    private let line = StrokeStyle(lineWidth: 2.2, lineCap: .round)
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(style: line).opacity(0.25)
+            Circle().trim(from: done, to: next).stroke(style: line)
+                .phaseAnimator(breathes ? [0.2, 0.7] : [0.5]) {
+                    $0.opacity($1)
+                } animation: { _ in
+                    .easeInOut(duration: 0.9)
+                }
+            Circle().trim(from: 0, to: done).stroke(style: line)
+        }
+        .rotationEffect(.degrees(-90))
+        .animation(breathes ? .smooth(duration: 0.4) : nil, value: done)
+        .foregroundStyle(.blue)
+        .frame(width: 12, height: 12)
+        .accessibilityHidden(true)
+    }
+}
+
 /// A run under way: the current step and how far it is.
 private struct ActiveRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -239,12 +269,11 @@ private struct ActiveRow: View {
             url: run.url, help: "Abrir no GitHub: \(run.branch)",
             label: "\(run.statusText), \(step), \(run.repo), \(run.branch), \(run.workflow)", filled: true
         ) {
-            Image(
-                systemName: run.isRunning
-                    ? "arrow.triangle.2.circlepath" : run.isWaitingApproval ? "hand.raised.fill" : "clock.fill"
-            )
-            .foregroundStyle(tint)
-            .symbolEffect(.rotate, options: .repeat(.continuous), isActive: run.isRunning && live && !reduceMotion)
+            if run.isRunning {
+                ProgressRing(progress: progress, breathes: live && !reduceMotion)
+            } else {
+                Image(systemName: run.isWaitingApproval ? "hand.raised.fill" : "clock.fill").foregroundStyle(tint)
+            }
         } content: {
             RowTitle(run: run) {
                 TimelineView(.periodic(from: .now, by: 1)) {
@@ -262,7 +291,7 @@ private struct ActiveRow: View {
             }
             .font(.caption).padding(.top, 4)
             if run.isRunning {
-                ProgressView(value: progress?.fraction ?? 0).progressViewStyle(.linear).tint(tint).controlSize(.small)
+                ProgressView(value: progress?.drawn ?? 0).progressViewStyle(.linear).tint(tint).controlSize(.small)
             }
             Text(([run.workflow] + (progress?.machines ?? [])).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)

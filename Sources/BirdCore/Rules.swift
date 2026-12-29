@@ -48,10 +48,18 @@ public enum Rules {
         }
     }
 
+    /// The runs the menu bar draws: the ones running and the ones that have just ended, always in the same order.
+    public static func lineup(active: [Run], ended: [Run]) -> [Run] {
+        let finished = Set(ended.map(\.id))
+        return (active.filter { $0.isBusy && !finished.contains($0.id) } + ended)
+            .sorted { ($0.startedAt, $0.id) < ($1.startedAt, $1.id) }
+    }
+
     public static func icon(loaded: Bool, busy: Int, lastFailed: Bool, notice: Notice?, partial: Bool) -> BarIcon {
         if notice?.blind == true { return .unknown }
-        if !loaded { return .loading }
+        // A repository just added is still being read: what is known about the others stays.
         if busy > 0 { return .busy(busy) }
+        if !loaded { return .loading }
         if partial { return .unknown }
         return lastFailed ? .failed : .idle
     }
@@ -69,6 +77,11 @@ public enum Rules {
 }
 
 public enum Words {
+    public static func load(running: Int, queued: Int) -> String {
+        if queued == 0 { return "\(running) rodando" }
+        return running == 0 ? "\(queued) na fila" : "\(running) rodando, \(queued) na fila"
+    }
+
     public static func duration(_ seconds: TimeInterval) -> String {
         let s = Int(max(0, seconds))
         if s < 60 { return "\(s) s" }

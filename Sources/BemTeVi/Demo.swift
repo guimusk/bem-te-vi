@@ -96,23 +96,41 @@ extension DemoSource {
 @MainActor enum DemoPanel {
     private static var window: NSPanel?
 
-    /// `-icons file.png` draws the menu bar icon in several situations, 6 times larger.
+    /// `-icons file.png` draws the four styles in many situations, enlarged, on a light and on a dark menu bar.
     private static func photograph(to path: String) {
-        let times = [0, 0.3, 0.6, 1.15, 1.9]
-        let scenes = [
-            ("", ""), ("arrow.triangle.2.circlepath", "2"), ("checkmark.circle.fill", ""),
-            ("xmark.octagon.fill", ""),
+        func run(_ id: String, _ done: Int, _ outcome: BarMark? = nil, running: Bool = true) -> BarItem {
+            BarItem(id: id, done: done, total: 8, running: running, outcome: outcome)
+        }
+        let scenes: [BarScene] = [
+            .init(), .init(waking: true), .init(items: [run("a", 0, running: false)]), .init(items: [run("a", 3)]),
+            .init(items: [run("a", 8)]), .init(items: [run("a", 6), run("b", 2)]), .init(items: [run("a", 8, .passed)]),
+            .init(items: [run("a", 5, .failed)]), .init(items: [run("a", 8, .passed), run("b", 3)]),
+            .init(mark: .failed), .init(items: [run("a", 3, .cancelled)]), .init(mark: .unknown),
+            .init(items: (0..<6).map { run("\($0)", $0) }), .init(items: [run("a", 3)], title: "Tests"),
         ]
-        let sheet = NSImage(size: NSSize(width: 5 * 380, height: 4 * 130), flipped: true) { all in
-            NSColor(white: 0.9, alpha: 1).setFill()
-            all.fill()
-            for (row, scene) in scenes.enumerated() {
-                for (column, time) in times.enumerated() {
-                    let icon = StatusItem.photo(scene.0, scene.1, pose: Performance.pose(at: time))
-                    icon.draw(
-                        in: NSRect(
-                            x: Double(column) * 380 + 10, y: Double(row) * 130 + 8, width: icon.size.width * 6,
-                            height: icon.size.height * 6))
+        let zoom = 3.0
+        let cell = NSSize(width: 235, height: 84)
+        let sheet = NSImage(size: NSSize(width: 7 * cell.width, height: 16 * cell.height), flipped: true) { _ in
+            for (half, look) in [NSAppearance.Name.aqua, .darkAqua].enumerated() {
+                NSAppearance(named: look)?.performAsCurrentDrawingAppearance {
+                    let top = Double(half) * 8 * cell.height
+                    NSColor(white: look == .aqua ? 0.92 : 0.14, alpha: 1).setFill()
+                    NSRect(x: 0, y: top, width: 7 * cell.width, height: 8 * cell.height).fill()
+                    for (line, style) in BarStyle.allCases.enumerated() {
+                        for (i, scene) in scenes.enumerated() {
+                            var bar = BarAnimator(style: style)
+                            bar.show(scene, style: style, now: 0)
+                            bar.calm = true
+                            var icon = StatusItem.image(bar.frame(at: 0))
+                            if icon.isTemplate, look == .darkAqua { icon = whitened(icon) }
+                            let place = NSRect(
+                                x: Double(i % 7) * cell.width + 8, y: top + Double(line * 2 + i / 7) * cell.height + 8,
+                                width: icon.size.width * zoom, height: icon.size.height * zoom)
+                            icon.draw(
+                                in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+                                hints: nil)
+                        }
+                    }
                 }
             }
             return true
@@ -121,6 +139,16 @@ extension DemoSource {
             let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
         else { return }
         try? png.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// What macOS does with a single-color image on a dark menu bar.
+    private static func whitened(_ icon: NSImage) -> NSImage {
+        NSImage(size: icon.size, flipped: false) { all in
+            icon.draw(in: all)
+            NSColor.white.setFill()
+            all.fill(using: .sourceIn)
+            return true
+        }
     }
 
     static func open(model: AppModel, item: StatusItem) {

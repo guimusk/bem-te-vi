@@ -1,4 +1,5 @@
 import BirdCore
+import BirdKit
 import Network
 import OSLog
 import SwiftUI
@@ -54,9 +55,10 @@ final class AppModel {
 
     /// Shows the step's name beside the icon. Off at first: when it doesn't fit, macOS hides the whole icon.
     var stepInBar: Bool { didSet { store.set(stepInBar, forKey: "stepInBar") } }
-    /// The result of the run that has just finished.
-    private(set) var flash: Run.Outcome?
-    @ObservationIgnored private var flashEnd: Task<Void, Never>?
+    /// How the CI appears together with the bird.
+    var barStyle: BarStyle { didSet { store.set(barStyle.rawValue, forKey: "barStyle") } }
+    /// Runs that ended a few seconds ago: the icon still shows their result.
+    private(set) var ended: [Run] = []
 
     init() {
         // The song is the star: CI notifications start with the end of runs only.
@@ -66,6 +68,7 @@ final class AppModel {
         let mine = store.bool(forKey: "includeMine")
         includeMine = mine
         stepInBar = store.bool(forKey: "stepInBar")
+        barStyle = BarStyle(saved: store.string(forKey: "barStyle"))
         notifyStart = store.bool(forKey: "notifyStart")
         notifyFinish = store.bool(forKey: "notifyFinish")
         #if DEBUG
@@ -149,11 +152,11 @@ final class AppModel {
     }
 
     private func showResult(_ run: Run) {
-        flash = run.outcome
-        flashEnd?.cancel()
-        flashEnd = Task {
+        ended.removeAll { $0.id == run.id }
+        ended.append(run)
+        Task {
             try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled { flash = nil }
+            ended.removeAll { $0.id == run.id }
         }
     }
 }
