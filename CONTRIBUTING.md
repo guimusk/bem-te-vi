@@ -34,6 +34,7 @@ More options, in any combination:
 | --- | --- |
 | `-teamSound NO` | The bird moves without a sound |
 | `-panel light`, `-panel dark` | Opens the panel in a loose window. `-panel bar` clicks the icon |
+| `-open a1`, `-open 1-1` | Starts with that item open |
 | `-page settings`, `-page projects` | Starts on that page |
 | `-tab reach`, `-search text`, `-expanded aurora/aurora-web` | With `-page projects`, what is open in it |
 | `-snapshot file.png -wait 3` | With `-panel`, saves a picture of it after 3 seconds and quits |

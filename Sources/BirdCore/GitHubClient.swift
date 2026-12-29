@@ -1,6 +1,7 @@
 import Foundation
 
-public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource, URLSessionTaskDelegate {
+public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource, DetailsSource, URLSessionTaskDelegate
+{
     private let login: GHToken
     private let session: URLSession
 
@@ -59,7 +60,31 @@ public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource
     public func title(repo: String, commit: String, by who: String?) async throws -> String? {
         let reply: Reply<CommitRow> = try await get("/repos/\(repo)/commits/\(commit)")
         if let who, reply.value?.author?.login?.lowercased() != who.lowercased() { return nil }
-        return reply.value?.commit.message.split(separator: "\n").first.map(String.init)
+        let title = reply.value.map { Prose.title(ofCommit: $0.commit.message) }
+        return title?.isEmpty == false ? title : nil
+    }
+
+    // MARK: - Details
+
+    public func details(of event: TeamEvent) async throws -> EventDetails {
+        if event.kind == .pullRequest {
+            guard let number = Int(event.url.lastPathComponent) else { throw FetchError.notFound }
+            let reply: Reply<PullDetailsRow> = try await get("/repos/\(event.repo)/pulls/\(number)")
+            guard let row = reply.value else { throw FetchError.badResponse }
+            return row.details
+        }
+        guard let commit = event.commit else { throw FetchError.notFound }
+        if let before = event.before {
+            do {
+                let reply: Reply<CompareRow> = try await get("/repos/\(event.repo)/compare/\(before)...\(commit)")
+                if let row = reply.value, !row.commits.isEmpty { return row.details }
+            } catch FetchError.notFound {
+                // The older commit may be gone. The new one still tells its part.
+            }
+        }
+        let reply: Reply<CommitDetailsRow> = try await get("/repos/\(event.repo)/commits/\(commit)")
+        guard let row = reply.value else { throw FetchError.badResponse }
+        return row.details
     }
 
     // MARK: - Projects to pick from

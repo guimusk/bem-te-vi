@@ -40,6 +40,7 @@ final class AppModel {
 
     let team: TeamMonitor
     let catalog: Catalog
+    let details: DetailsReader
     let singer = Singer()
 
     /// The projects on the list, and what to show and announce about each.
@@ -85,6 +86,7 @@ final class AppModel {
             monitor = Monitor(repos: Self.withRuns(follows), source: demo)
             team = TeamMonitor(follows: follows, source: demo)
             catalog = Catalog(source: demo)
+            details = DetailsReader(source: demo)
             team.onNews = { [weak self] in self?.announce($0) }
             team.start()
             monitor.onChange = { [weak self] change in if case .finished(let run) = change { self?.showResult(run) }
@@ -100,6 +102,7 @@ final class AppModel {
         monitor = Monitor(repos: Self.withRuns(follows), source: source)
         team = TeamMonitor(follows: follows, source: source, includeMine: mine)
         catalog = Catalog(source: source)
+        details = DetailsReader(source: source)
         team.onNews = { [weak self] in self?.announce($0) }
         notifier.onTeam = { [weak self] in self?.singer.perform() }
         monitor.onChange = { [weak self] change in self?.announce(change) }

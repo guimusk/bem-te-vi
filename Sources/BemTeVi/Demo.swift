@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Made-up situations to see the interface without depending on real CI. CONTRIBUTING.md lists the scenes:
 /// `open -n "dist/Bem-te-vi (debug).app" --args -demo running`
-struct DemoSource: RunsSource, TeamSource, CatalogSource {
+struct DemoSource: RunsSource, TeamSource, CatalogSource, DetailsSource {
     static var follows: [Follow] {
         var docs = Follow("aurora/aurora-docs")
         docs[.commits] = .shown
@@ -34,7 +34,8 @@ struct DemoSource: RunsSource, TeamSource, CatalogSource {
                 runID: id, repo: repo, workflow: "pr-checks", branch: branch, status: status,
                 conclusion: conclusion,
                 startedAt: .now.addingTimeInterval(-start), updatedAt: .now.addingTimeInterval(-end),
-                url: URL(string: "https://github.com/\(repo)/actions/runs/\(id)")!)
+                url: URL(string: "https://github.com/\(repo)/actions/runs/\(id)")!,
+                title: "Carrinho lembra os itens ao voltar", who: "gabriel", event: "pull_request")
         }
         var runs: [Run] = []
         if repo.hasSuffix("aurora-web") {
@@ -60,9 +61,27 @@ struct DemoSource: RunsSource, TeamSource, CatalogSource {
 
     func run(repo: String, id: Int64) async throws -> Reply<Run> { throw FetchError.notFound }
     func progress(repo: String, id: Int64) async throws -> Reply<RunProgress> {
-        Reply(
-            value: RunProgress(machines: ["ubuntu-latest"], step: id == 3 ? "Tests" : nil, done: 8, total: 13)
-        )
+        func job(_ name: String, _ status: String, _ result: String?, _ took: Double, _ step: String? = nil) -> Job {
+            Job(
+                name: name, status: status, conclusion: result, startedAt: .now.addingTimeInterval(-took),
+                completedAt: status == "completed" ? .now : nil, step: step)
+        }
+        let live = id == 3 && scene == "running"
+        let failed = id == 4 || id == 1 && scene == "failed"
+        let jobs =
+            id == 5
+            ? []
+            : [
+                job("Formato e tipos", "completed", "success", 48),
+                live
+                    ? job("Testes", "in_progress", nil, 86, "Tests")
+                    : job(
+                        "Testes", "completed", failed ? "failure" : "success", 212, failed ? "Testes do login" : nil),
+                live ? job("Publicar prévia", "queued", nil, 0) : job("Publicar prévia", "completed", "skipped", 0),
+            ]
+        return Reply(
+            value: RunProgress(
+                machines: ["ubuntu-latest"], step: id == 3 ? "Tests" : nil, done: 8, total: 13, jobs: jobs))
     }
 }
 
@@ -91,6 +110,34 @@ extension DemoSource {
     }
 }
 
+extension DemoSource {
+    func details(of event: TeamEvent) async throws -> EventDetails {
+        if scene == "offline" { throw FetchError.offline }
+        var all = EventDetails()
+        all.text =
+            "Quem fecha a página e volta mais tarde encontra o carrinho como deixou.\n\n• Guarda os itens por 30 dias\n• Avisa se um preço mudou"
+        if event.kind == .pullRequest {
+            all.pull = .open
+            all.into = "main"
+            (all.commitCount, all.fileCount, all.added, all.removed) = (3, 7, 184, 42)
+            return all
+        }
+        all.commits = [
+            .init(title: event.title ?? "", who: event.who),
+            .init(title: "Guarda os itens no navegador", who: event.who),
+            .init(title: "Testes do carrinho vazio", who: "lia"),
+        ]
+        all.commitCount = 3
+        all.files = [
+            .init(name: "src/carrinho/guardar.ts", added: 96, removed: 4),
+            .init(name: "src/carrinho/componentes/lista-de-itens-do-carrinho.tsx", added: 38, removed: 21),
+            .init(name: "tests/carrinho.test.ts", added: 57, removed: 0),
+        ]
+        (all.fileCount, all.added, all.removed) = (3, 191, 25)
+        return all
+    }
+}
+
 /// Made-up people and projects. In the "sing" scene, a teammate merges on the second read.
 extension DemoSource {
     func me() async throws -> String { "voce" }
@@ -116,7 +163,8 @@ extension DemoSource {
         _ id: String, _ repo: String, _ who: String, _ kind: TeamEvent.Kind, _ ago: Double, _ title: String?
     ) -> TeamEvent {
         TeamEvent(
-            id: id, repo: repo, who: who, kind: kind, date: .now.addingTimeInterval(-ago), branch: "main",
+            id: id, repo: repo, who: who, kind: kind, date: .now.addingTimeInterval(-ago),
+            branch: kind == .pullRequest ? "feat/limite-no-login" : "main",
             commit: "abc",
             title: title, url: URL(string: "https://github.com/\(repo)")!)
     }

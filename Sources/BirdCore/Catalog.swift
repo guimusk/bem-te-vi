@@ -102,6 +102,14 @@ public final class Catalog {
 }
 
 extension FetchError {
+    /// Why the details of a news item couldn't be read.
+    public var detailsText: String {
+        switch self {
+        case .notFound, .forbidden: "O GitHub não mostra mais os detalhes disto."
+        default: addingText
+        }
+    }
+
     /// Why a repository typed by hand couldn't be added.
     public var addingText: String {
         switch self {

@@ -34,19 +34,44 @@ private struct RunsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let open: (PanelView.Page) -> Void
+    /// The item showing its details. One at a time, so the list doesn't get lost.
+    #if DEBUG
+    @State private var expanded = UserDefaults.standard.string(forKey: "open")
+    #else
+    @State private var expanded: String?
+    #endif
 
     var body: some View {
         let monitor = model.monitor
         VStack(alignment: .leading, spacing: 0) {
             header
             // The header and footer stay in sight, however long the list is.
-            FitHeight(limit: FitHeight.panel) { ScrollView { list }.scrollBounceBehavior(.basedOnSize) }
+            FitHeight(limit: FitHeight.panel) {
+                ScrollViewReader { scroll in
+                    ScrollView { list }.scrollBounceBehavior(.basedOnSize)
+                        .onChange(of: expanded) { reveal(in: scroll) }
+                }
+            }
             Divider()
             footer
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: monitor.active.map(\.id))
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: monitor.finished.first?.id)
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: model.team.events.first?.id)
+        .onDisappear { expanded = nil }
+    }
+
+    /// Brings what has just opened into sight, once it has its height.
+    private func reveal(in scroll: ScrollViewProxy) {
+        guard let expanded else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { scroll.scrollTo(expanded) }
+        }
+    }
+
+    private func isOpen(_ id: String) -> Binding<Bool> {
+        Binding(get: { expanded == id }, set: { expanded = $0 ? id : nil })
     }
 
     private var list: some View {
@@ -59,14 +84,17 @@ private struct RunsView: View {
             }
 
             let news = Team.digest(model.team.events).suffix(Team.shown).reversed()
-            if !news.isEmpty { TeamSection(events: Array(news)) }
+            if !news.isEmpty { TeamSection(events: Array(news), isOpen: isOpen) }
 
             let active = monitor.active
             if !active.isEmpty {
                 SectionTitle(model.notice?.blind == true ? "Estava rodando na última leitura" : "Rodando e na fila")
                 ForEach(active.prefix(Monitor.activeLimit)) { run in
-                    ActiveRow(run: run, progress: monitor.progress[run.id], live: model.notice?.blind != true)
-                        .transition(.blurReplace)
+                    ActiveRow(
+                        run: run, progress: monitor.progress[run.id], live: model.notice?.blind != true,
+                        isOpen: isOpen(run.id)
+                    )
+                    .transition(.blurReplace)
                 }
                 if active.count > Monitor.activeLimit {
                     Text("e mais \(active.count - Monitor.activeLimit)")
@@ -78,7 +106,8 @@ private struct RunsView: View {
             if !finished.isEmpty {
                 SectionTitle("Últimas terminadas")
                 ForEach(finished) { run in
-                    FinishedRow(run: run, machines: monitor.progress[run.id]?.machines ?? []).transition(.blurReplace)
+                    FinishedRow(run: run, progress: monitor.progress[run.id], isOpen: isOpen(run.id))
+                        .transition(.blurReplace)
                 }
             }
         }
@@ -171,12 +200,14 @@ private struct StartView: View {
 /// What the team pushed last.
 private struct TeamSection: View {
     let events: [TeamEvent]
+    let isOpen: (String) -> Binding<Bool>
 
     var body: some View {
         SectionTitle("Equipe")
         ForEach(events) { event in
+            let open = isOpen(event.id)
             RowButton(
-                url: event.url, help: "Abrir no GitHub: \(event.branch)",
+                url: event.url, isOpen: open,
                 label: "\(event.who) \(event.action), \(event.title ?? event.branch), \(event.shortRepo)", filled: false
             ) {
                 Image(systemName: symbol(event.kind)).foregroundStyle(
@@ -188,9 +219,12 @@ private struct TeamSection: View {
                     TimelineView(.periodic(from: .now, by: 30)) { Text(Words.ago(event.date, now: $0.date)) }
                         .font(.callout).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                 }
-                Text(event.title ?? event.branch).font(.callout).lineLimit(1)
+                Text(event.title ?? event.branch).font(.callout).lineLimit(open.wrappedValue ? 4 : 1)
                 Text(event.shortRepo).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            } details: {
+                EventDetailsView(event: event)
             }
+            .id(event.id)
             .transition(.blurReplace)
         }
     }
@@ -272,13 +306,14 @@ private struct ActiveRow: View {
     let progress: RunProgress?
     /// False when the app has no news: the row stays still, so it doesn't pretend to follow along.
     let live: Bool
+    @Binding var isOpen: Bool
 
     private var step: String { (run.isRunning ? progress?.step : nil) ?? run.statusText }
     private var tint: Color { run.isRunning ? .blue : .orange }
 
     var body: some View {
         RowButton(
-            url: run.url, help: "Abrir no GitHub: \(run.branch)",
+            url: run.url, isOpen: $isOpen,
             label: "\(run.statusText), \(step), \(run.repo), \(run.branch), \(run.workflow)", filled: true
         ) {
             if run.isRunning {
@@ -292,7 +327,7 @@ private struct ActiveRow: View {
                     Text(Words.duration($0.date.timeIntervalSince(run.startedAt)))
                 }
             }
-            Text(run.branch).font(.callout).lineLimit(1).truncationMode(.middle)
+            Text(run.branch).font(.callout).lineLimit(isOpen ? 3 : 1).truncationMode(.middle)
             HStack(alignment: .firstTextBaseline) {
                 Text(step).fontWeight(.semibold).lineLimit(1).contentTransition(.opacity)
                 Spacer(minLength: 8)
@@ -307,18 +342,20 @@ private struct ActiveRow: View {
             }
             Text(([run.workflow] + (progress?.machines ?? [])).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        } details: {
+            RunDetailsView(run: run, progress: progress)
         }
         .animation(reduceMotion ? nil : .smooth, value: progress)
     }
 }
 
 private struct FinishedRow: View {
-    let run: Run
-    let machines: [String]
+    let run: Run, progress: RunProgress?
+    @Binding var isOpen: Bool
 
     var body: some View {
         RowButton(
-            url: run.url, help: "Abrir no GitHub: \(run.branch)",
+            url: run.url, isOpen: $isOpen,
             label: "\(run.statusText), \(run.repo), \(run.branch), \(run.workflow)", filled: false
         ) {
             Image(systemName: symbol).foregroundStyle(color)
@@ -328,9 +365,11 @@ private struct FinishedRow: View {
                     Text("\(Words.duration(run.duration)), \(Words.ago(run.updatedAt, now: $0.date))")
                 }
             }
-            Text(run.branch).font(.callout).lineLimit(1).truncationMode(.middle)
-            Text(([run.statusText, run.workflow] + machines).joined(separator: " · "))
+            Text(run.branch).font(.callout).lineLimit(isOpen ? 3 : 1).truncationMode(.middle)
+            Text(([run.statusText, run.workflow] + (progress?.machines ?? [])).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        } details: {
+            RunDetailsView(run: run, progress: progress)
         }
     }
 
@@ -365,36 +404,62 @@ private struct RowTitle<Time: View>: View {
     }
 }
 
-/// The whole row is a button that opens GitHub.
-private struct RowButton<Icon: View, Content: View>: View {
-    let url: URL, help: String
+/// The whole row is a button that opens the details in place. GitHub is one more click away.
+private struct RowButton<Icon: View, Content: View, Details: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let url: URL
+    @Binding var isOpen: Bool
     let label: String
     let filled: Bool
     @ViewBuilder let icon: Icon
     @ViewBuilder let content: Content
+    @ViewBuilder let details: Details
     @State private var hover = false
 
     var body: some View {
-        Button {
-            openRun(url)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                icon.frame(width: 18)
-                VStack(alignment: .leading, spacing: 2) { content }
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: click) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    icon.frame(width: 18)
+                    VStack(alignment: .leading, spacing: 2) { content }
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .foregroundStyle(hover || isOpen ? .secondary : .quaternary)
+                }
+                .padding(.horizontal, 8).padding(.vertical, filled ? 9 : 5)
+                .contentShape(.rect)
             }
-            .padding(.horizontal, 8).padding(.vertical, filled ? 9 : 5)
-            .contentShape(.rect)
-            .background(
-                hover ? AnyShapeStyle(.quaternary) : filled ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
-                in: .rect(cornerRadius: filled ? 12 : 8, style: .continuous))
+            .buttonStyle(.plain)
+            .help(isOpen ? "Fechar os detalhes" : "Ver os detalhes. Com ⌘, abre no GitHub")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(isOpen ? "aberto" : "fechado")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, toggle)
+            .accessibilityAction(named: "Abrir no GitHub") { openRun(url) }
+            if isOpen {
+                VStack(alignment: .leading, spacing: 10) {
+                    details
+                    Button("Abrir no GitHub", systemImage: "arrow.up.right") { openRun(url) }.controlSize(.small)
+                }
+                .padding(.leading, 34).padding(.trailing, 12).padding(.top, 2).padding(.bottom, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.opacity)
+            }
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 6).padding(.vertical, filled ? 2 : 0)
+        .background(
+            filled || isOpen
+                ? AnyShapeStyle(hover && !isOpen ? .quaternary : .quinary)
+                : hover ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
+            in: .rect(cornerRadius: filled || isOpen ? 12 : 8, style: .continuous)
+        )
+        .padding(.horizontal, 6).padding(.vertical, filled || isOpen ? 2 : 0)
         .onHover { hover = $0 }
-        .help(help)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { openRun(url) }
     }
+
+    private func click() {
+        if NSEvent.modifierFlags.contains(.command) { openRun(url) } else { toggle() }
+    }
+
+    private func toggle() { withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { isOpen.toggle() } }
 }
