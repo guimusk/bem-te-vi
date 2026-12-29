@@ -21,7 +21,8 @@ final class FakeTeam: TeamSource, @unchecked Sendable {
     var author = "lia"
     var titleError: FetchError?
     var during: (@MainActor () -> Void)?
-    var reads = 0, etags: [String?] = []
+    var reads = 0, pullReads = 0, etags: [String?] = []
+    var pullError: FetchError?
     func me() async throws -> String { try login.get() }
     func activity(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> {
         reads += 1
@@ -29,7 +30,11 @@ final class FakeTeam: TeamSource, @unchecked Sendable {
         await during?()
         return Reply(value: try page.get(), etag: "v\(reads)", rate: rate)
     }
-    func pulls(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> { Reply(value: pullPage) }
+    func pulls(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> {
+        pullReads += 1
+        if let pullError { throw pullError }
+        return Reply(value: pullPage)
+    }
     func title(repo: String, commit: String, by who: String?) async throws -> String? {
         if let titleError { throw titleError }
         guard let title = titles[commit] else { throw FetchError.unreachable }
@@ -41,7 +46,7 @@ final class FakeTeam: TeamSource, @unchecked Sendable {
 @MainActor @Suite struct TeamMonitorTests {
     let source = FakeTeam()
     func monitor(mine: Bool = false) -> (TeamMonitor, Box) {
-        let m = TeamMonitor(repos: [repo], source: source, includeMine: mine)
+        let m = TeamMonitor(follows: [Follow(repo)], source: source, includeMine: mine)
         let box = Box()
         m.onNews = { box.news.append($0) }
         return (m, box)
@@ -179,15 +184,15 @@ final class FakeTeam: TeamSource, @unchecked Sendable {
         await m.poll()
         #expect(box.news.isEmpty)
         source.page = .success([event("a2")])
-        source.during = { m.setRepos([]) }
+        source.during = { m.setFollows([]) }
         await m.poll()
         #expect(box.news.isEmpty && m.events.isEmpty)
     }
 
     @Test func removingARepoRereadsTheOthers() async {
-        let m = TeamMonitor(repos: [repo, "dono/outro"], source: source)
+        let m = TeamMonitor(follows: [Follow(repo), Follow("dono/outro")], source: source)
         await m.poll()
-        m.setRepos([repo])
+        m.setFollows([Follow(repo)])
         await m.poll()
         #expect(source.etags.last == .some(nil))
     }
@@ -196,7 +201,7 @@ final class FakeTeam: TeamSource, @unchecked Sendable {
         let (m, _) = monitor()
         source.page = .success([event("a1")])
         await m.poll()
-        m.setRepos([])
+        m.setFollows([])
         #expect(m.events.isEmpty)
     }
 }

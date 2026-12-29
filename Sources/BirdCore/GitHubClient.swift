@@ -1,6 +1,6 @@
 import Foundation
 
-public final class GitHubClient: NSObject, RunsSource, TeamSource, URLSessionTaskDelegate {
+public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource, URLSessionTaskDelegate {
     private let login: GHToken
     private let session: URLSession
 
@@ -60,6 +60,18 @@ public final class GitHubClient: NSObject, RunsSource, TeamSource, URLSessionTas
         let reply: Reply<CommitRow> = try await get("/repos/\(repo)/commits/\(commit)")
         if let who, reply.value?.author?.login?.lowercased() != who.lowercased() { return nil }
         return reply.value?.commit.message.split(separator: "\n").first.map(String.init)
+    }
+
+    // MARK: - Projects to pick from
+
+    public func projects(page: Int) async throws -> Reply<[Project]> {
+        try await get("/user/repos?sort=pushed&per_page=\(Catalog.pageSize)&page=\(page)")
+    }
+
+    public func project(_ name: String) async throws -> Project {
+        let reply: Reply<Project> = try await get("/repos/\(name)")
+        guard let project = reply.value else { throw FetchError.badResponse }
+        return project
     }
 
     // MARK: -

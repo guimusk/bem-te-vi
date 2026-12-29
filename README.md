@@ -51,6 +51,17 @@ back. One click shows who did what, and what is running on GitHub Actions.
 - Pushing a branch and opening its pull request count as one thing, and bots are left out.
 - Your own pushes are silent, unless you ask for them.
 
+**Your choice of projects**
+- **Projetos** (Projects) lists every repository your account can read, the most recent first. Search,
+  filter by owner and check the ones you want. Someone else's public project? Paste its link.
+- For each project, pick what to do with commits, pull requests, merges and CI: leave it out, only
+  show it in the panel, or notify you as well. One click copies the choice to all of them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/projects-dark.png">
+  <img src="docs/projects-light.png" alt="The projects within reach, with a search field. One of them is open, with a choice for commits, pull requests, merges and CI" width="420">
+</picture>
+
 **A song that doesn't get in the way**
 - Quiet while an app is using the microphone, probably in a call, and while Focus is on.
 - One song for each person and branch every 5 minutes, and at least 20 seconds between songs. In
@@ -99,8 +110,8 @@ cd bem-te-vi
 open dist/Bem-te-vi.app
 ```
 
-Click the bird, choose **Adicionar projeto** (Add project) and type `owner/name` or paste the
-repository's link. macOS asks once whether Bem-te-vi may show notifications: that is also how it
+Click the bird, choose **Escolher projetos** (Choose projects) and check the ones you want to follow.
+macOS asks once whether Bem-te-vi may show notifications: that is also how it
 plays the song while respecting Focus.
 
 To keep it, move `dist/Bem-te-vi.app` to Applications and turn on **Abrir junto com o Mac** (Open
@@ -115,7 +126,9 @@ bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar.
   has no server, no account of its own and no analytics.
 - **It never saves your login.** It asks `gh` for the token you already have on this Mac, keeps it in
   memory and sends it only to GitHub.
-- **It keeps almost nothing.** The list of repositories and your settings stay in the app's
+- **It lists your repositories only when you open Projetos**, to let you pick. That list is held in
+  memory and never saved.
+- **It keeps almost nothing.** The projects you follow and your settings stay in the app's
   preferences on this Mac. What the team did is held in memory and gone when you quit.
 - **It isn't for watching people.** There are no rankings, reports per person or "last seen".
 
@@ -129,7 +142,8 @@ See [SECURITY.md](SECURITY.md) for what we care about most.
   Answers that didn't change don't count. When little is left, the app slows down; near the end, it
   stops until the limit renews and says so.
 - Each repository is read with up to three requests per round, so it is meant for the handful of
-  projects you work on, not for a whole organization.
+  projects you work on, not for a whole organization. The most it follows is 50. Topics you leave out
+  aren't read.
 - News more than 10 minutes old, after the Mac sleeps for example, joins the list without a song.
 - Only github.com for now, not GitHub Enterprise Server. A pull request from a fork shows up when it
   is opened, but later pushes to the fork don't.
@@ -170,6 +184,8 @@ Sources/BirdCore/        What the app knows, without any interface
   GHToken.swift          Asks gh for the login
   GitHubClient.swift     Requests to GitHub and what its answers mean
   Models.swift           Runs, their progress, errors and the request limit
+  Follow.swift           The projects on the list, and what the person wants from each
+  Catalog.swift          The projects within reach, to pick from
   Monitor.swift          Follows GitHub Actions
   TeamMonitor.swift      Follows what the team pushes
   Team.swift             What counts as news, and when the bird sings
@@ -178,6 +194,7 @@ Sources/BemTeVi/         The app
   App.swift              Entry point, settings and what to announce
   StatusItem.swift       The menu bar icon
   PanelView.swift        The panel
+  ProjectsView.swift     Where the projects are picked
   SettingsView.swift     The settings
   BarStylePicker.swift   The choice of icon style
   BirdView.swift         The panel's bird

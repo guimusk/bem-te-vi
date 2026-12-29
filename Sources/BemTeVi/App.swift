@@ -39,7 +39,13 @@ final class AppModel {
     @ObservationIgnored private var activity: NSObjectProtocol?
 
     let team: TeamMonitor
+    let catalog: Catalog
     let singer = Singer()
+
+    /// The projects on the list, and what to show and announce about each.
+    private(set) var follows: [Follow]
+    /// The choices of a project taken off the list, in case it comes back before the app quits.
+    @ObservationIgnored private var setAside: [String: Follow] = [:]
 
     /// Sing and notify when a teammate pushes something.
     var notifyTeam: Bool { didSet { store.set(notifyTeam, forKey: "notifyTeam") } }
@@ -74,9 +80,11 @@ final class AppModel {
         #if DEBUG
         if let scene = store.string(forKey: "demo") {
             let demo = DemoSource(scene: scene)
-            let repos = scene == "empty" ? [] : DemoSource.repos
-            monitor = Monitor(repos: repos, source: demo)
-            team = TeamMonitor(repos: repos, source: demo)
+            let follows = scene == "empty" ? [] : DemoSource.follows
+            self.follows = follows
+            monitor = Monitor(repos: Self.withRuns(follows), source: demo)
+            team = TeamMonitor(follows: follows, source: demo)
+            catalog = Catalog(source: demo)
             team.onNews = { [weak self] in self?.announce($0) }
             team.start()
             monitor.onChange = { [weak self] change in if case .finished(let run) = change { self?.showResult(run) }
@@ -85,10 +93,13 @@ final class AppModel {
             return
         }
         #endif
-        let repos = store.stringArray(forKey: "repos") ?? []
+        let follows = FollowList.read(
+            saved: store.data(forKey: "follows"), names: store.stringArray(forKey: "repos"))
+        self.follows = follows
         let source = GitHubClient()
-        monitor = Monitor(repos: repos, source: source)
-        team = TeamMonitor(repos: repos, source: source, includeMine: mine)
+        monitor = Monitor(repos: Self.withRuns(follows), source: source)
+        team = TeamMonitor(follows: follows, source: source, includeMine: mine)
+        catalog = Catalog(source: source)
         team.onNews = { [weak self] in self?.announce($0) }
         notifier.onTeam = { [weak self] in self?.singer.perform() }
         monitor.onChange = { [weak self] change in self?.announce(change) }
@@ -112,11 +123,44 @@ final class AppModel {
         team.start()
     }
 
-    func setRepos(_ repos: [String]) {
-        store.set(repos, forKey: "repos")
-        monitor.setRepos(repos)
-        team.setRepos(repos)
+    // MARK: - Projects
+
+    /// What is wrong with the reads. A project followed without its runs is only known to `team`.
+    var notice: Notice? {
+        if follows.isEmpty { return nil }
+        return monitor.repos.isEmpty ? team.notice : monitor.notice ?? team.notice
     }
+
+    var lastRead: Date? { monitor.lastRead ?? team.lastRead }
+
+    func follow(_ repo: String) -> Follow? { follows.first { $0.id == repo.lowercased() } }
+
+    func setFollowing(_ repo: String, _ on: Bool) {
+        let id = repo.lowercased()
+        if !on {
+            setAside[id] = follow(repo)
+            setFollows(follows.filter { $0.id != id })
+        } else if follow(repo) == nil, follows.count < Follow.limit {
+            setFollows(follows + [setAside[id] ?? Follow(repo)])
+        }
+    }
+
+    func update(_ follow: Follow) { setFollows(follows.map { $0.id == follow.id ? follow : $0 }) }
+
+    func useEverywhere(_ follow: Follow) { setFollows(follows.map { follow.copy(to: $0.repo) }) }
+
+    private func setFollows(_ new: [Follow]) {
+        guard new != follows else { return }
+        follows = new
+        // The demo's projects are made up: they can't stay for the next time.
+        if store.string(forKey: "demo") == nil { store.set(FollowList.data(new), forKey: "follows") }
+        monitor.setRepos(Self.withRuns(new))
+        team.setFollows(new)
+    }
+
+    private static func withRuns(_ follows: [Follow]) -> [String] { follows.filter { $0.sees(.runs) }.map(\.repo) }
+
+    // MARK: - News
 
     /// Counts and run ids only: repository names stay out of the system log. To look at it later:
     /// log show --predicate 'subsystem == "io.github.guimusk.bem-te-vi"' --info
@@ -140,13 +184,14 @@ final class AppModel {
     }
 
     private func announce(_ change: Change) {
+        func notifies(_ run: Run) -> Bool { follow(run.repo)?.notifies(.runs) == true }
         switch change {
         case .started(let run):
             log.notice("started \(run.id, privacy: .public)")
-            if notifyStart { notifier.send(run) }
+            if notifyStart, notifies(run) { notifier.send(run) }
         case .finished(let run):
             log.notice("finished \(run.id, privacy: .public) \(run.conclusion ?? "", privacy: .public)")
-            if notifyFinish { notifier.send(run) }
+            if notifyFinish, notifies(run) { notifier.send(run) }
             showResult(run)
         }
     }

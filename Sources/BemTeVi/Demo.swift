@@ -5,8 +5,13 @@ import SwiftUI
 
 /// Made-up situations to see the interface without depending on real CI. CONTRIBUTING.md lists the scenes:
 /// `open -n "dist/Bem-te-vi (debug).app" --args -demo running`
-struct DemoSource: RunsSource, TeamSource {
-    static let repos = ["aurora/aurora-web", "aurora/aurora-api", "aurora/aurora-docs"]
+struct DemoSource: RunsSource, TeamSource, CatalogSource {
+    static var follows: [Follow] {
+        var docs = Follow("aurora/aurora-docs")
+        docs[.commits] = .shown
+        docs[.runs] = .hidden
+        return [Follow("aurora/aurora-web"), Follow("aurora/aurora-api"), docs]
+    }
     let scene: String
     let started = Date.now
 
@@ -58,6 +63,31 @@ struct DemoSource: RunsSource, TeamSource {
         Reply(
             value: RunProgress(machines: ["ubuntu-latest"], step: id == 3 ? "Tests" : nil, done: 8, total: 13)
         )
+    }
+}
+
+extension DemoSource {
+    func projects(page: Int) async throws -> Reply<[Project]> {
+        switch scene {
+        case "offline": throw FetchError.offline
+        case "login": throw FetchError.ghLoggedOut
+        default: break
+        }
+        let names: [(String, Double)] = [
+            ("aurora/aurora-web", 0.3), ("aurora/aurora-api", 1.2), ("voce/receitas", 5), ("aurora/aurora-docs", 26),
+            ("aurora/aurora-mobile", 30), ("farol/mapa-de-trilhas", 49), ("aurora/design-system", 75),
+            ("voce/dotfiles", 200), ("farol/previsao-do-tempo", 400), ("aurora/infraestrutura", 900),
+            ("aurora/site-institucional", 2400), ("voce/exercicios-de-swift", 9000), ("farol/arquivo-de-fotos", 20000),
+        ]
+        return Reply(
+            value: names.map { name, hours in
+                Project(
+                    name: name, isPrivate: !name.hasPrefix("farol"), pushedAt: .now.addingTimeInterval(-hours * 3600))
+            })
+    }
+    func project(_ name: String) async throws -> Project {
+        if name.hasSuffix("nao-existe") { throw FetchError.notFound }
+        return Project(name: name)
     }
 }
 

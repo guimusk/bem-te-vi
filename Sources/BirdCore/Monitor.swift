@@ -59,48 +59,8 @@ public final class Monitor {
             return Notice(
                 symbol: "tray", title: "Nenhum repositório na lista", detail: "Adicione um nos ajustes.", blind: true)
         }
-        if !online {
-            return Notice(
-                symbol: "wifi.slash", title: "Sem internet", detail: "Não dá para saber o que está rodando agora.",
-                blind: true)
-        }
-        if let pausedUntil {
-            return Notice(
-                symbol: "hourglass", title: "Limite de consultas do GitHub no fim",
-                detail: "Volto a consultar às \(Words.clock(pausedUntil)).", blind: true)
-        }
-        let errors = broken.compactMap { states[$0]?.error }
-        if errors.contains(.ghMissing) {
-            return Notice(
-                symbol: "terminal", title: "Não achei o gh neste Mac",
-                detail: "Instale o gh e entre na sua conta do GitHub.", blind: true)
-        }
-        if errors.contains(.ghLoggedOut) || errors.contains(.unauthorized) {
-            return Notice(
-                symbol: "person.crop.circle.badge.exclamationmark", title: "O gh está sem login",
-                detail: "No Terminal, rode: gh auth login", blind: true)
-        }
-        if !errors.isEmpty, errors.count == repos.count {
-            let offline = errors.allSatisfy { $0 == .offline }
-            return Notice(
-                symbol: offline ? "wifi.slash" : "exclamationmark.icloud",
-                title: offline ? "Sem internet" : "O GitHub não respondeu",
-                detail: "Não dá para saber o que está rodando agora.", blind: true)
-        }
-        if !broken.isEmpty {
-            let names = broken.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", ")
-            let access = errors.allSatisfy { $0 == .notFound || $0 == .forbidden }
-            return Notice(
-                symbol: "exclamationmark.triangle", title: "Não consegui ler: \(names)",
-                detail: access ? "Confira o nome e se a sua conta tem acesso." : "Tento de novo sozinho.", blind: false)
-        }
-        if let rate, Rules.isLow(rate, now: .now) {
-            return Notice(
-                symbol: "gauge.with.dots.needle.0percent", title: "Limite do GitHub quase no fim",
-                detail: "Restam \(rate.remaining) consultas até \(Words.clock(rate.reset)). Consultando a cada 2 min.",
-                blind: false)
-        }
-        return nil
+        let failing = broken.compactMap { repo in states[repo]?.error.map { (repo: repo, error: $0) } }
+        return .reading(failing, of: repos.count, online: online, pausedUntil: pausedUntil, rate: rate)
     }
 
     // MARK: - Commands
@@ -118,6 +78,7 @@ public final class Monitor {
     }
 
     public func setRepos(_ new: [String]) {
+        guard new != repos else { return }
         repos = new
         states = states.filter { new.contains($0.key) }
         sleeper?.cancel()

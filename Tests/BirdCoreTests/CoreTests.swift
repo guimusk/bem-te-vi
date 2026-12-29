@@ -371,6 +371,15 @@ final class FakeSource: RunsSource, @unchecked Sendable {
         #expect(Rules.repoName("a/b/c") == nil)
         #expect(Rules.repoName("../x") == nil)
         #expect(Rules.repoName("a b") == nil)
+        #expect(Rules.repoName("https://gitlab.com/dono/exemplo") == nil)
+        #expect(Rules.repoName("https://github.com/dono") == nil)
+    }
+    @Test func anyLinkOfTheProjectWorks() {
+        for link in [
+            "https://github.com/dono/exemplo/pull/12/files", "https://www.github.com/dono/exemplo?tab=readme",
+            "github.com/dono/exemplo#instalar", "git@github.com:dono/exemplo.git",
+            "ssh://git@github.com/dono/exemplo.git", "HTTPS://GitHub.com/dono/exemplo/",
+        ] { #expect(Rules.repoName(link) == "dono/exemplo", "\(link)") }
     }
     @Test func stepNames() {
         #expect(Words.step("Run actions/setup-node@49933ea") == "setup-node")
@@ -378,6 +387,13 @@ final class FakeSource: RunsSource, @unchecked Sendable {
         #expect(Words.step("Run npm test") == "npm test")
         #expect(Words.step("Lint the changed lines") == "Lint the changed lines")
         #expect(Words.short("Install dependencies", 16) == "Install depende…")
+    }
+    @Test func longAgo() {
+        func ago(_ days: Double) -> String { Words.ago(t0, now: t0.addingTimeInterval(days * 86400)) }
+        #expect(
+            [1, 59, 60, 364, 365, 800].map(ago) == [
+                "há 1 dia", "há 59 dias", "há 2 meses", "há 12 meses", "há 1 ano", "há 2 anos",
+            ])
     }
     @Test func times() {
         #expect(Words.duration(27) == "27 s")
