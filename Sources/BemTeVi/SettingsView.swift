@@ -31,6 +31,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     static let size = NSSize(width: 720, height: 560)
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
@@ -41,12 +42,16 @@ struct SettingsView: View {
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, 22 + SettingsGroup<EmptyView>.inset)
                     .padding(.top, 16).padding(.bottom, 14)
-                if model.settingsTab == .projects {
-                    // It scrolls by itself: the search stays in sight above the list.
-                    ProjectsView().padding(.horizontal, 22)
-                } else {
-                    page
+                // On top of each other while one gives way to the next.
+                ZStack(alignment: .topLeading) {
+                    if model.settingsTab == .projects {
+                        // It scrolls by itself: the search stays in sight above the list.
+                        ProjectsView().padding(.horizontal, 22).transition(arriving)
+                    } else {
+                        page.transition(arriving)
+                    }
                 }
+                .animation(Motion.change, value: model.settingsTab)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -59,6 +64,12 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.notifier.check() }
         }
+    }
+
+    /// The next section comes up into place. The one before it leaves at once, so their texts never mix.
+    private var arriving: AnyTransition {
+        .asymmetric(
+            insertion: reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)), removal: .identity)
     }
 
     /// One size for every section: the window doesn't jump, and what doesn't fit scrolls.
@@ -85,7 +96,8 @@ struct SettingsView: View {
 /// The sections, under the window's buttons, and the version at the foot.
 private struct SettingsSidebar: View {
     @Binding var tab: SettingsTab
-    @State private var hovered: SettingsTab?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var space
     private static let home = "https://github.com/guimusk/bem-te-vi"
 
     var body: some View {
@@ -100,17 +112,11 @@ private struct SettingsSidebar: View {
                         Text(item.title).font(.system(size: 13, weight: active ? .semibold : .medium))
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 9).frame(height: 32)
-                    .background(
-                        Theme.paper.opacity(active ? 0.12 : hovered == item ? 0.05 : 0),
-                        in: .rect(cornerRadius: 8, style: .continuous)
-                    )
-                    .contentShape(.rect(cornerRadius: 8, style: .continuous))
                 }
-                .buttonStyle(.plain)
-                .onHover { hovered = $0 ? item : hovered == item ? nil : hovered }
+                .buttonStyle(SidebarButton(active: active, space: space))
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: tab)
             Spacer()
             VStack(alignment: .leading, spacing: 4) {
                 Text("Bem-te-vi \(version)").foregroundStyle(Theme.muted).textSelection(.enabled)
@@ -134,7 +140,38 @@ private struct SettingsSidebar: View {
 
     private func link(_ title: String, _ path: String) -> some View {
         Button(title) { if let url = URL(string: Self.home + path) { openRun(url) } }
-            .buttonStyle(.plain).pointerStyle(.link).accessibilityAddTraits(.isLink)
+            .buttonStyle(LinkButton()).accessibilityAddTraits(.isLink)
+    }
+}
+
+/// A section's name. The background of the open one slides to the next.
+private struct SidebarButton: ButtonStyle {
+    let active: Bool, space: Namespace.ID
+
+    func makeBody(configuration: Configuration) -> some View {
+        Row(active: active, space: space, label: configuration.label, down: configuration.isPressed)
+    }
+
+    private struct Row<Content: View>: View {
+        let active: Bool, space: Namespace.ID, label: Content, down: Bool
+        @State private var hovering = false
+        private let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+
+        var body: some View {
+            label
+                .padding(.horizontal, 9).frame(height: 32)
+                .background {
+                    if active {
+                        shape.fill(Theme.paper.opacity(0.12)).matchedGeometryEffect(id: "open", in: space)
+                    } else {
+                        shape.fill(Theme.paper.opacity(down ? 0.1 : hovering ? 0.06 : 0))
+                            .animation(Motion.hover, value: hovering)
+                    }
+                }
+                .contentShape(shape).contentShape(.focusEffect, shape)
+                .onHover { hovering = $0 }
+                .pressed(down && !active, to: 0.98)
+        }
     }
 }
 
@@ -153,10 +190,16 @@ private struct GeneralSettings: View {
                 CapsuleChoice(title: "Tema", choices: Look.allCases, selection: $model.look, label: \.title)
             }
         }
+        SettingsGroup("Dock") {
+            SettingsSwitch(
+                "Mostrar no Dock",
+                detail: "Abre o painel numa janela e conta as execuções.",
+                isOn: $model.inDock)
+        }
         SettingsGroup("Abertura", note: loginError) {
             // A closure, not `set: setOpenAtLogin`: that form crashes the compiler in Xcode 16.
             SettingsSwitch(
-                "Abrir junto com o Mac", detail: "O Bem-te-vi fica só na barra de menus, sem ícone no Dock.",
+                "Abrir junto com o Mac", detail: "Ele começa quieto, sem abrir nenhuma janela.",
                 isOn: Binding(get: { openAtLogin }, set: { setOpenAtLogin($0) }))
         }
         SettingsGroup("Recomeçar") {

@@ -62,6 +62,11 @@ back. One click shows who did what, and what is running on GitHub Actions.
   <img src="docs/projects-light.png" alt="The projects within reach, with a search field. One of them is open, with a choice for commits, pull requests, merges and CI" width="420">
 </picture>
 
+**In the Dock too**
+- The Dock icon opens the panel in a window that stays in sight, on another display for example, and shows
+  how many runs are going or waiting.
+- Prefer only the menu bar? Turn off **Mostrar no Dock** (Show in the Dock) in **Ajustes** (Settings).
+
 **A sound for each moment**
 
 | What happened | What you hear |
@@ -137,8 +142,7 @@ To keep it, move `dist/Bem-te-vi.app` to Applications and turn on **Abrir junto 
 with the Mac) in **Ajustes** (Settings).
 
 On a MacBook with a notch, menu bar icons that don't fit are hidden behind it. If you can't find the
-bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or open the app again: that
-shows its settings.
+bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or use the icon in the Dock.
 
 ## Privacy
 
@@ -221,12 +225,14 @@ Sources/BemTeVi/         The app
   StatusItem.swift       The menu bar icon
   PanelView.swift        The panel
   DetailsView.swift      What an open item shows
+  Buttons.swift          The app's buttons, choices and switches, and how things move
   CopyButton.swift       The copy button, and GitHub's mark
   ProjectsView.swift     Where the projects are picked
+  PanelWindow.swift      The panel in a window, opened from the Dock
   SettingsWindow.swift   The window of the settings
   SettingsView.swift     The settings, by sections in a sidebar
   SettingsRows.swift     The cards and rows the sections are made of
-  Theme.swift            The look of the settings: colors, buttons and switches
+  Theme.swift            The colors, for light and dark
   BarStylePicker.swift   The choice of icon style
   BirdView.swift         The panel's bird
   Singer.swift           Moves the bird with each sound, and stays quiet in calls

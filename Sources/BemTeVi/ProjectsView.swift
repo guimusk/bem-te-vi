@@ -16,8 +16,10 @@ struct ProjectsView: View {
     /// The rows of the first tab. One that is turned off stays there until the person leaves, so it can be undone.
     @State private var listed: [String] = []
     @State private var adding = false
+    @State private var tall = false
     @State private var addError: String?
     @FocusState private var searching: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -79,11 +81,14 @@ struct ProjectsView: View {
     private func list(@ViewBuilder _ rows: () -> some View) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, content: rows)
+                .measured { tall = $0 > Self.height }
                 .padding(.horizontal, 12)
                 .background(Theme.surface, in: .rect(cornerRadius: 12, style: .continuous))
                 .padding(.trailing, close == nil ? 22 : 0).padding(.bottom, close == nil ? 22 : 0)
         }
         .scrollBounceBehavior(.basedOnSize)
+        // In the panel, opening a project would flash the scroll bar while the list grows to fit it.
+        .scrollIndicators(close == nil || tall ? .automatic : .never)
         // What scrolls past the end is cut in the shape of the card.
         .clipShape(.rect(cornerRadius: close == nil ? 0 : 12, style: .continuous))
         .padding(.trailing, close == nil ? -22 : 0)
@@ -138,12 +143,14 @@ struct ProjectsView: View {
                 .onChange(of: search) { addError = nil }
             if !search.isEmpty {
                 Button("Limpar a busca", systemImage: "xmark.circle.fill") { search = "" }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Theme.muted)
+                    .labelStyle(.iconOnly).buttonStyle(LinkButton()).foregroundStyle(Theme.muted)
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
         }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: search.isEmpty)
         .font(.system(size: 12.5))
-        .padding(.horizontal, 10).frame(height: 30)
-        .background(Theme.paper.opacity(0.07), in: .rect(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, 10).frame(height: PillButton.height)
+        .background(Theme.paper.opacity(0.07), in: .capsule)
     }
 
     private static var height: Double { min(380, FitHeight.panel - 120) }
@@ -160,12 +167,8 @@ struct ProjectsView: View {
                 Text(owner ?? "Todos").lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
             }
-            .font(.system(size: 12.5))
-            .padding(.horizontal, 10).frame(height: 30)
-            .background(Theme.paper.opacity(0.07), in: .rect(cornerRadius: 8, style: .continuous))
-            .contentShape(.rect)
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .menuStyle(.button).buttonStyle(PillButton()).menuIndicator(.hidden)
         .frame(maxWidth: 130).fixedSize(horizontal: owner == nil, vertical: false)
         .help("Mostrar só os projetos de um dono")
         .accessibilityLabel("Dono: \(owner ?? "todos")")
@@ -251,6 +254,7 @@ struct ProjectsView: View {
 /// A project with its switch. Once on, it opens to choose what to see and what to be told about.
 private struct ProjectRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let repo: String, project: Project?
     let isFull: Bool, isFirst: Bool
     @Binding var expanded: Bool
@@ -277,7 +281,7 @@ private struct ProjectRow: View {
                 .help(repo)
                 if follow != nil {
                     IconButton(title: "Escolher o que ver e avisar", symbol: "slider.horizontal.3", active: expanded) {
-                        expanded.toggle()
+                        withAnimation(reduceMotion ? nil : Motion.change) { expanded.toggle() }
                     }
                     .accessibilityLabel("Escolher o que ver e avisar de \(short)")
                     .accessibilityValue(expanded ? "aberto" : "fechado")
@@ -288,8 +292,13 @@ private struct ProjectRow: View {
                 .disabled(follow == nil && isFull)
             }
             .padding(.vertical, 9)
-            if let follow, expanded { TopicsView(follow: follow).padding(.bottom, 13) }
+            if let follow, expanded {
+                TopicsView(follow: follow).padding(.bottom, 13)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+            }
         }
+        // What is still arriving stays inside the row.
+        .clipped()
     }
 
     private func set(_ on: Bool) {
@@ -415,11 +424,14 @@ private struct PageTitle: View {
 
     var body: some View {
         HStack {
-            Button("Voltar", systemImage: "chevron.left", action: close).buttonStyle(.borderless)
+            Button("Voltar", systemImage: "chevron.left", action: close)
             Spacer()
             Text(text).font(.headline).accessibilityAddTraits(.isHeader)
             Spacer()
-            Button("Voltar", systemImage: "chevron.left") {}.buttonStyle(.borderless).hidden()
+            Button("Voltar", systemImage: "chevron.left") {}.hidden()
         }
+        .buttonStyle(PillButton(weight: .quiet))
+        // The text lines up with the list, not the button's capsule.
+        .padding(.horizontal, -9)
     }
 }
