@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PanelView: View {
     enum Page: String { case runs, projects }
+    static let width = 380.0
 
     #if DEBUG
     @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .runs
@@ -10,15 +11,29 @@ struct PanelView: View {
     @State private var page = Page.runs
     #endif
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        Group {
+        ZStack(alignment: .top) {
             switch page {
-            case .runs: RunsView(choose: { page = .projects })
-            case .projects: ProjectsView(close: { page = .runs })
+            case .runs: RunsView(choose: { turn(to: .projects) }).transition(slide(from: -1))
+            case .projects: ProjectsView(close: { turn(to: .runs) }).transition(slide(from: 1))
             }
         }
-        .frame(width: 380)
+        .frame(width: Self.width)
         .onDisappear { page = .runs }
+    }
+
+    private func turn(to next: Page) { withAnimation(Motion.change) { page = next } }
+
+    /// The projects are to the right of the panel: each page leaves to its own side.
+    private func slide(from side: Double) -> AnyTransition {
+        if reduceMotion { return .opacity }
+        // The one leaving fades first, or for a moment the two texts would be read as one.
+        let fade = AnyTransition.asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: 0.18).delay(0.07)),
+            removal: .opacity.animation(.easeOut(duration: 0.08)))
+        return fade.combined(with: .offset(x: side * 40))
     }
 }
 
@@ -40,16 +55,19 @@ private struct RunsView: View {
             // The header and footer stay in sight, however long the list is.
             FitHeight(limit: FitHeight.panel) {
                 ScrollViewReader { scroll in
-                    ScrollView { list }.scrollBounceBehavior(.basedOnSize)
+                    ScrollView { list.measured { tall = $0 > FitHeight.panel } }
+                        .scrollBounceBehavior(.basedOnSize)
+                        // Something opening would flash the scroll bar while the panel grows to fit it.
+                        .scrollIndicators(tall ? .automatic : .never)
                         .onChange(of: expanded) { reveal(in: scroll) }
                 }
             }
             Divider()
             footer
         }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: monitor.active.map(\.id))
-        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: monitor.finished.first?.id)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: model.team.events.first?.id)
+        .animation(reduceMotion ? nil : Motion.change, value: monitor.active.map(\.id))
+        .animation(reduceMotion ? nil : Motion.change, value: monitor.finished.first?.id)
+        .animation(reduceMotion ? nil : Motion.change, value: model.team.events.first?.id)
         .onDisappear { expanded = nil }
     }
 
@@ -66,13 +84,16 @@ private struct RunsView: View {
         Binding(get: { expanded == id }, set: { expanded = $0 ? id : nil })
     }
 
+    @State private var refreshes = 0
+    @State private var tall = false
+
     private var list: some View {
         let monitor = model.monitor
         return VStack(alignment: .leading, spacing: 0) {
             if model.follows.isEmpty {
                 StartView(choose: choose)
             } else if let notice = model.notice {
-                NoticeView(notice: notice)
+                NoticeView(notice: notice).transition(.blurReplace)
             }
 
             let news = Team.digest(model.team.events).suffix(Team.shown).reversed()
@@ -114,6 +135,7 @@ private struct RunsView: View {
                 Text(title).font(.headline).contentTransition(.numericText())
                 if let read = model.lastRead {
                     Text("Lido às \(Words.clock(read))").font(.caption).foregroundStyle(.secondary)
+                        .monospacedDigit().contentTransition(.numericText())
                 }
             }
             Spacer()
@@ -139,10 +161,19 @@ private struct RunsView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 14) {
-            Button("Atualizar", systemImage: "arrow.clockwise") {
+        HStack(spacing: 2) {
+            Button {
+                refreshes += 1
                 model.monitor.refresh()
                 model.team.refresh()
+            } label: {
+                Label {
+                    Text("Atualizar")
+                } icon: {
+                    // One turn for each click.
+                    Image(systemName: "arrow.clockwise").rotationEffect(.degrees(Double(refreshes) * 360))
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.7), value: refreshes)
+                }
             }
             .disabled(model.follows.isEmpty)
             Button("Projetos", systemImage: "folder") { choose() }
@@ -150,8 +181,20 @@ private struct RunsView: View {
             Spacer()
             Button("Sair") { NSApp.terminate(nil) }
         }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .buttonStyle(PillButton(weight: .quiet))
+        // The text of the first button lines up with the rows, not its capsule.
+        .padding(.horizontal, 7).padding(.vertical, 7)
+    }
+}
+
+extension View {
+    /// Tells the height it has, now and when it changes.
+    func measured(_ act: @escaping (Double) -> Void) -> some View {
+        onGeometryChange(for: Double.self) {
+            $0.size.height
+        } action: {
+            act($0)
+        }
     }
 }
 
@@ -182,7 +225,7 @@ private struct StartView: View {
             Text("Escolha quais projetos acompanhar. Quando um colega subir algo neles, o bem-te-vi canta.")
             Text("O app usa a conta do GitHub que já está no seu Terminal, pelo programa gh.").font(.callout)
                 .foregroundStyle(.secondary)
-            Button("Escolher projetos", action: choose).buttonStyle(.borderedProminent)
+            Button("Escolher projetos", action: choose).buttonStyle(PillButton(weight: .strong))
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -432,7 +475,7 @@ private struct RowButton<Icon: View, Content: View, Details: View>: View {
                 .padding(.horizontal, 8).padding(.vertical, filled ? 9 : 5)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowPress())
             .help(isOpen ? "Fechar os detalhes" : "Ver os detalhes. Com ⌘, abre no GitHub")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
@@ -455,11 +498,11 @@ private struct RowButton<Icon: View, Content: View, Details: View>: View {
                         }
                         if let clip { CopyButton(text: clip) }
                     }
-                    .controlSize(.small)
+                    .buttonStyle(PillButton())
                 }
                 .padding(.leading, 34).padding(.trailing, 12).padding(.top, 2).padding(.bottom, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.opacity)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
         }
         .background(
@@ -468,13 +511,23 @@ private struct RowButton<Icon: View, Content: View, Details: View>: View {
                 : hover ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
             in: .rect(cornerRadius: filled || isOpen ? 12 : 8, style: .continuous)
         )
+        // What is still arriving stays inside the row.
+        .clipShape(.rect(cornerRadius: filled || isOpen ? 12 : 8, style: .continuous))
         .padding(.horizontal, 6).padding(.vertical, filled || isOpen ? 2 : 0)
         .onHover { hover = $0 }
+        .animation(Motion.hover, value: hover)
     }
 
     private func click() {
         if NSEvent.modifierFlags.contains(.command) { openRun(url) } else { toggle() }
     }
 
-    private func toggle() { withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { isOpen.toggle() } }
+    private func toggle() { withAnimation(reduceMotion ? nil : Motion.change) { isOpen.toggle() } }
+}
+
+/// A whole row gives only a little: it is wide, and its text shouldn't jump.
+private struct RowPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.pressed(configuration.isPressed, to: 0.985)
+    }
 }

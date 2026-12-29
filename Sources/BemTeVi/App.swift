@@ -8,7 +8,7 @@ import SwiftUI
 struct BemTeViApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
-    // The app lives in its menu bar icon.
+    // The app lives in its menu bar icon and in the Dock.
     // This empty scene is here so macOS creates the Edit menu, for pasting in text fields.
     var body: some Scene {
         // Command+comma opens our own window instead of the empty one.
@@ -24,24 +24,75 @@ struct BemTeViApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItem?
     private var settings: SettingsWindow?
+    private var panel: PanelWindow?
+    private var model: AppModel?
 
     func openSettings() { settings?.show() }
 
-    /// Opening the app again, from the Finder or Spotlight, shows the settings: with the icon hidden behind the
-    /// notch, there would be no other way in.
+    /// A click on the Dock icon, or opening the app again from the Finder or Spotlight: with the menu bar icon
+    /// hidden behind the notch, there would be no other way in.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        openSettings()
+        panel?.show()
         return false
+    }
+
+    /// What the Dock icon's menu has besides what macOS puts there.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Abrir o painel", action: #selector(openPanel), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Ajustes…", action: #selector(openSettingsFromDock), keyEquivalent: "").target = self
+        return menu
+    }
+
+    @objc private func openPanel() { panel?.show() }
+    @objc private func openSettingsFromDock() { openSettings() }
+
+    /// The icon in the Dock and, on it, how many runs are going or waiting.
+    private func watchDock() {
+        guard let model else { return }
+        withObservationTracking {
+            let policy: NSApplication.ActivationPolicy = model.inDock ? .regular : .accessory
+            if NSApp.activationPolicy() != policy {
+                NSApp.setActivationPolicy(policy)
+                // Leaving the Dock sends every window of the app to the back.
+                if policy == .accessory, NSApp.isActive { settings?.raise() }
+            }
+            let count = model.monitor.active.count
+            NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.watchDock() }
+        }
+    }
+
+    /// macOS says so in the event that opened the app.
+    private var openedAtLogin: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let model = AppModel()
+        self.model = model
         let item = StatusItem(model: model)
         statusItem = item
         let settings = SettingsWindow(model: model)
         self.settings = settings
         model.openSettings = { [weak settings] in settings?.show() }
-        model.onLook = { [weak settings] in settings?.applyLook() }
+        let panel = PanelWindow(model: model)
+        self.panel = panel
+        model.onLook = { [weak settings, weak panel] in
+            settings?.applyLook()
+            panel?.applyLook()
+        }
+        watchDock()
+        // An app in the Dock opens with a window, except when it is the Mac opening it.
+        var opens = model.inDock && !openedAtLogin
+        #if DEBUG
+        // The demo's own panel takes its place.
+        if UserDefaults.standard.string(forKey: "panel") != nil { opens = false }
+        #endif
+        if opens { panel.show() }
         #if DEBUG
         DemoPanel.open(model: model, item: item)
         #endif
@@ -85,6 +136,8 @@ final class AppModel {
             store.set(quiet.to, forKey: "quietTo")
         }
     }
+    /// Shows the app in the Dock too. The menu bar icon is always there.
+    var inDock: Bool { didSet { store.set(inDock, forKey: "inDock") } }
     var look: Look {
         didSet {
             store.set(look.rawValue, forKey: "look")
@@ -106,7 +159,7 @@ final class AppModel {
     private(set) var ended: [Run] = []
 
     init() {
-        store.register(defaults: ["notifyStart": true, "notifyTeam": true])
+        store.register(defaults: ["notifyStart": true, "notifyTeam": true, "inDock": true])
         notifyTeam = store.bool(forKey: "notifyTeam")
         muted = MutedCues.read(
             saved: store.stringArray(forKey: "mutedSounds"), teamSound: store.object(forKey: "teamSound") as? Bool)
@@ -121,6 +174,7 @@ final class AppModel {
         quiet = QuietHours(
             isOn: store.bool(forKey: "quiet"), from: store.object(forKey: "quietFrom") as? Int ?? standard.from,
             to: store.object(forKey: "quietTo") as? Int ?? standard.to)
+        inDock = store.bool(forKey: "inDock")
         look = store.string(forKey: "look").flatMap(Look.init) ?? .system
         #if DEBUG
         if let scene = store.string(forKey: "demo") {
@@ -233,6 +287,7 @@ final class AppModel {
         finishAlert = .always
         quiet = QuietHours()
         look = .system
+        inDock = true
         stepInBar = false
         barStyle = BarStyle(saved: nil)
     }

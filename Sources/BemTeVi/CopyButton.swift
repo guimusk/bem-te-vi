@@ -14,20 +14,22 @@ struct CopyButton: View {
         Button {
             copy(onlyLink: NSEvent.modifierFlags.contains(.option))
         } label: {
-            Label {
-                // As wide as its longest name, so nothing moves when the name changes.
-                ZStack(alignment: .leading) {
-                    ForEach(["Copiar", "Só o link", "Copiado"], id: \.self) { name in
-                        Text(name).opacity(name == title ? 1 : 0)
-                    }
+            // As wide as its longest name, so the button keeps its size when the name changes.
+            ZStack {
+                ForEach(["Copiar", "Só o link", "Copiado"], id: \.self) { name in
+                    Label(name, systemImage: "doc.on.doc").hidden()
                 }
-            } icon: {
-                Image(systemName: done ? "checkmark" : onlyLink ? "link" : "doc.on.doc")
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .frame(width: 12, height: 12)
+                Label {
+                    Text(title).id(title).transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace))
+                } icon: {
+                    Image(systemName: done ? "checkmark" : onlyLink ? "link" : "doc.on.doc")
+                        .foregroundStyle(done ? AnyShapeStyle(.green) : AnyShapeStyle(.foreground))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                        .frame(width: 12, height: 12)
+                }
             }
         }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: title)
+        .animation(reduceMotion ? nil : Motion.change, value: title)
         .help("Copia o título, o resumo e o link. Com ⌥, só o link")
         .accessibilityLabel(title)
         .accessibilityAction(named: "Copiar só o link") { copy(onlyLink: true) }

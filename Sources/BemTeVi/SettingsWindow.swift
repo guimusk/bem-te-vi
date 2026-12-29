@@ -15,7 +15,14 @@ final class SettingsWindow {
         self.window = window
         if !window.isVisible { window.center() }
         applyLook()
-        // The app has no Dock icon: without this, the window would open behind the others.
+        // Opened from the menu bar, the window would come up behind the other apps.
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Brings it back to the front, if it is open.
+    func raise() {
+        guard let window, window.isVisible else { return }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }

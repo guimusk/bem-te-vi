@@ -28,9 +28,7 @@ struct BirdView: View {
 }
 
 private struct BirdPress: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
-            .animation(.spring(duration: 0.3, bounce: 0.5), value: configuration.isPressed)
+        configuration.label.pressed(configuration.isPressed, to: 0.92)
     }
 }

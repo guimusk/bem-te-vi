@@ -305,6 +305,11 @@ export function mountPanel(box, { open = null, onSettings, say }) {
   const goTo = (page) => {
     place.page = page;
     paint(place);
+    // The projects are to the right of the panel: each page comes from its own side.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const part of box.children) {
+      part.animate([{ opacity: 0, translate: page === 'projects' ? '40px 0' : '-40px 0' }, {}], { duration: 280, easing: 'ease-out' });
+    }
   };
   let undo = 0;
   const mark = (id) => {

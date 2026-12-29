@@ -35,6 +35,7 @@ More options, in any combination:
 | `-sound NO` | The bird moves without a sound |
 | `-panel light`, `-panel dark` | Opens the panel in a loose window. `-panel bar` clicks the icon |
 | `-open a1`, `-open 1-1` | Starts with that item open |
+| `-inDock NO` | Only in the menu bar, without the Dock icon and its window |
 | `-page projects` | Starts on that page |
 | `-settings general` | With `-panel light` or `dark`, shows that section of the settings: `general`, `alerts`, `projects`, `icon` or `account` |
 | `-tab reach`, `-search text`, `-expanded aurora/aurora-web` | With `-page projects`, what is open in it |

@@ -16,7 +16,7 @@ struct EventDetailsView: View {
                 }
             case .failed(let error):
                 Text(error.detailsText).foregroundStyle(.secondary)
-                Button("Tentar de novo") { Task { await model.details.read(event) } }.controlSize(.small)
+                Button("Tentar de novo") { Task { await model.details.read(event) } }.buttonStyle(PillButton())
             case .ready(let details):
                 ready(details)
             }

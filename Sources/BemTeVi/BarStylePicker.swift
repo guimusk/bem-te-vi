@@ -59,7 +59,7 @@ private struct BarStyleCard: View {
         .buttonStyle(CardPress())
         .onHover { hovering = $0 }
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: chosen)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+        .animation(Motion.hover, value: hovering)
         .help(style.summary)
         .accessibilityLabel(style.name)
         .accessibilityHint(style.summary)
@@ -81,9 +81,7 @@ private struct BarStyleCard: View {
 }
 
 private struct CardPress: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(.spring(duration: 0.25, bounce: 0.4), value: configuration.isPressed)
+        configuration.label.pressed(configuration.isPressed, to: 0.97)
     }
 }
