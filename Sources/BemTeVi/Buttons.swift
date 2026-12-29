@@ -85,6 +85,98 @@ private struct PillLabel: LabelStyle {
     }
 }
 
+/// One of several that can be on at the same time.
+struct Chip: ButtonStyle {
+    let active: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        Token(active: active, label: configuration.label, down: configuration.isPressed)
+    }
+
+    private struct Token<Content: View>: View {
+        @Environment(\.isEnabled) private var isEnabled
+        let active: Bool, label: Content, down: Bool
+        @State private var hovering = false
+        var body: some View {
+            label
+                .font(.system(size: 12, weight: .medium)).lineLimit(1)
+                .foregroundStyle(active ? Theme.ink : Theme.paper)
+                .padding(.horizontal, 11).frame(height: PillButton.height)
+                .background(
+                    Theme.paper.opacity(
+                        active ? (hovering ? 0.85 : 1) : down ? 0.22 : hovering && isEnabled ? 0.17 : 0.1),
+                    in: .capsule
+                )
+                .contentShape(.capsule).contentShape(.focusEffect, .capsule)
+                .opacity(isEnabled ? 1 : 0.4)
+                .onHover { hovering = $0 }
+                .animation(Motion.hover, value: hovering)
+                .animation(Motion.hover, value: active)
+                .pressed(down)
+        }
+    }
+}
+
+/// A quiet line that leads to more, as wide as the panel.
+struct RowLink: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Line(label: configuration.label, down: configuration.isPressed)
+    }
+
+    private struct Line<Content: View>: View {
+        let label: Content, down: Bool
+        @State private var hovering = false
+        var body: some View {
+            label
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.paper.opacity(hovering || down ? 1 : 0.7))
+                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+                .padding(.horizontal, 8)
+                .background(
+                    Theme.paper.opacity(down ? 0.12 : hovering ? 0.07 : 0),
+                    in: .rect(cornerRadius: 8, style: .continuous)
+                )
+                .contentShape(.rect)
+                .padding(.horizontal, 6)
+                .onHover { hovering = $0 }
+                .animation(Motion.hover, value: hovering)
+                .pressed(down, to: 0.985)
+        }
+    }
+}
+
+/// Side by side, going to the next line when there is no more room.
+struct Flow: Layout {
+    var spacing = 6.0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let places = arrange(subviews, width: proposal.width ?? .infinity)
+        let end = places.map(\.maxY).max() ?? 0
+        return CGSize(width: proposal.width ?? places.map(\.maxX).max() ?? 0, height: end)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, place) in zip(subviews, arrange(subviews, width: bounds.width)) {
+            view.place(
+                at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY), proposal: .init(place.size))
+        }
+    }
+
+    private func arrange(_ subviews: Subviews, width: Double) -> [CGRect] {
+        var next = CGPoint.zero
+        var line = 0.0
+        return subviews.map { view in
+            var size = view.sizeThatFits(.unspecified)
+            size.width = min(size.width, width)
+            if next.x > 0, next.x + size.width > width { next = CGPoint(x: 0, y: next.y + line + spacing) }
+            if next.x == 0 { line = 0 }
+            let place = CGRect(origin: next, size: size)
+            line = max(line, size.height)
+            next.x += size.width + spacing
+            return place
+        }
+    }
+}
+
 /// A round button with only a symbol. It stays lit while what it opens is showing.
 struct IconButton: View {
     let title: String, symbol: String

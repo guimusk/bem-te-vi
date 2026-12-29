@@ -18,6 +18,7 @@ open -n "dist/Bem-te-vi (debug).app" --args -demo running
 
 | Scene | What it shows |
 | --- | --- |
+| `quiet` | A day without commits so far |
 | `idle` | Nothing running (any other name does the same) |
 | `running` | A run under way and another in the queue |
 | `woodpecker` | Runs of Woodpecker, which has no steps to show |
@@ -37,9 +38,12 @@ More options, in any combination:
 | `-panel light`, `-panel dark` | Opens the panel in a loose window. `-panel bar` clicks the icon |
 | `-open a1`, `-open 1-1` | Starts with that item open |
 | `-inDock NO` | Only in the menu bar, without the Dock icon and its window |
-| `-page projects` | Starts on that page |
-| `-settings general` | With `-panel light` or `dark`, shows that section of the settings: `general`, `alerts`, `projects`, `icon` or `account` |
+| `-page projects`, `-page commits` | Starts on that page |
+| `-settings general` | With `-panel light` or `dark`, shows that section of the settings: `general`, `alerts`, `projects`, `commits`, `icon` or `account` |
 | `-tab reach`, `-search text`, `-expanded aurora/aurora-web` | With `-page projects`, what is open in it |
+| `-chart hours`, `-who me`, `-against week` | How the commits start: `climb` or `hours`; `all`, `me` or `team`; `yesterday`, `week` or `nothing` |
+| `-mates lia,joao`, `-in aurora/aurora-web`, `-outside YES` | The teammates to compare, the project that counts, and the ones outside the list |
+| `-filter YES`, `-all YES` | With the filter open, and with the whole list of the team |
 | `-snapshot file.png -wait 3` | With `-panel`, saves a picture of it after 3 seconds and quits |
 | `-icons file.png` | Draws the menu bar icon in its four styles and several situations |
 | `-listeners file.txt` | Lists the apps using the microphone, to check the silence in calls |
@@ -60,7 +64,7 @@ More options, in any combination:
 - **Keep it light**: the app is open all day. A new request to GitHub has to be worth its share of
   the limit, and nothing should animate while there is nothing to say.
 - **Privacy is a feature**: the app only reads, only from GitHub, and never saves or logs the token
-  or repository names. It shows work, not people: no rankings, reports or "last seen". Call out any
+  or repository names. It shows work, not people: no rankings, goals, history or "last seen". Call out any
   change that reads something new.
 
 ### The bird and its song

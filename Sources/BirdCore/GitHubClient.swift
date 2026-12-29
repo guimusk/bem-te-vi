@@ -110,18 +110,26 @@ public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource
 
     // MARK: -
 
-    private func get<T: Decodable & Sendable>(_ path: String, etag: String? = nil) async throws -> Reply<T> {
+    func ask(_ query: CommitsQuery) async throws -> Reply<GraphAnswer> {
+        try await get("/graphql", body: JSONEncoder().encode(query))
+    }
+
+    private func get<T: Decodable & Sendable>(
+        _ path: String, etag: String? = nil, body: Data? = nil
+    ) async throws -> Reply<T> {
         let token = try await login.token()
         do {
-            return try await send(path, etag: etag, token: token)
+            return try await send(path, etag: etag, body: body, token: token)
         } catch FetchError.unauthorized {
             // The login may have been renewed in the terminal: ask once more.
             await login.discard(token)
-            return try await send(path, etag: etag, token: login.token())
+            return try await send(path, etag: etag, body: body, token: login.token())
         }
     }
 
-    private func send<T: Decodable & Sendable>(_ path: String, etag: String?, token: String) async throws -> Reply<T> {
+    private func send<T: Decodable & Sendable>(
+        _ path: String, etag: String?, body: Data?, token: String
+    ) async throws -> Reply<T> {
         guard let url = URL(string: "https://api.github.com" + path) else { throw FetchError.notFound }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -129,6 +137,11 @@ public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue("bem-te-vi", forHTTPHeaderField: "User-Agent")
         if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
 
         let data: Data
         let response: URLResponse

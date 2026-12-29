@@ -22,7 +22,7 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
-    <img src="docs/panel-light.png" alt="The panel: what the team pushed last, the runs under way with their current step, and the last ones that finished" width="420">
+    <img src="docs/panel-light.png" alt="The panel: today's commits in a chart, what the team pushed last, and the last runs that finished" width="420">
   </picture>
   <p><sub>Made-up people and projects, from the app's own demo.</sub></p>
 </div>
@@ -88,6 +88,16 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
 - Made from scratch by [`tools/song.py`](tools/song.py) and [`tools/sounds.py`](tools/sounds.py): no recording
   was used.
 - With Reduce Motion on, the bird changes its pose without the animation.
+
+**Today's commits**
+- How many commits reached the main branch today, in a chart you pick: **Subida** (the climb through the day) or
+  **Hora a hora** (hour by hour).
+- Compared with yesterday or the same day of last week, always up to the same time of day.
+- Everyone together, only yours, or yours beside up to four teammates you choose. In all the projects or only in
+  some of them.
+- A page with how much each person and project did, and a number beside the bird if you want it.
+- **Ver mais** (See more) opens up to the last 60 things the team did, not only the latest four, to filter by
+  person.
 
 **GitHub Actions**
 - What is running and queued, with the current step, how many are done, the time and the machine.
@@ -156,9 +166,11 @@ bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or use
 - **It lists your repositories only when you open Projetos**, to let you pick. That list is held in
   memory and never saved.
 - **It reads the details of a commit or pull request only when you open one.** They are held in memory too.
-- **It keeps almost nothing.** The projects you follow and your settings stay in the app's
-  preferences on this Mac. What the team did is held in memory and gone when you quit.
-- **It isn't for watching people.** There are no rankings, reports per person or "last seen".
+- **It keeps almost nothing.** The projects you follow, the teammates you compare with and your settings
+  stay in the app's preferences on this Mac. What the team did is held in memory and gone when you quit.
+- **It isn't for watching people.** There are no rankings, goals, history or "last seen". One page
+  counts each person's commits until this hour, in alphabetical order, beside yesterday or last week. The chart
+  only puts teammates side by side when you pick them. All of it is what GitHub already shows you.
 
 See [SECURITY.md](SECURITY.md) for what we care about most.
 
@@ -172,6 +184,10 @@ See [SECURITY.md](SECURITY.md) for what we care about most.
 - Each repository is read with up to three requests per round, so it is meant for the handful of
   projects you work on, not for a whole organization. The most it follows is 50. Topics you leave out
   aren't read.
+- Commits are counted when they reach the main branch, without the merge ones. They have a limit of their own at
+  GitHub, apart from the one above, and each round is a single small request while nothing changed. Up to a
+  thousand a day in each project.
+- A commit whose e-mail isn't linked to a GitHub account counts in the total, but under no one's name.
 - News more than 10 minutes old, after the Mac sleeps for example, joins the list without a song.
 - Woodpecker is read on the last commits of the branches pushed most recently, and only when it writes them
   under its usual name, `ci/woodpecker`.
@@ -215,6 +231,9 @@ Sources/BirdCore/        What the app knows, without any interface
   GHToken.swift          Asks gh for the login
   GitHubClient.swift     Requests to GitHub and what its answers mean
   Models.swift           Runs, their progress, errors and the request limit
+  Commits.swift          Today's commits: what to show of them, and the numbers of the chart
+  CommitsMonitor.swift   Follows the commits that reach the main branches
+  GraphQL.swift          The questions about commits, many projects in one request
   Follow.swift           The projects on the list, and what the person wants from each
   Catalog.swift          The projects within reach, to pick from
   Monitor.swift          Follows GitHub Actions and Woodpecker
@@ -230,6 +249,8 @@ Sources/BemTeVi/         The app
   App.swift              Entry point, settings and what to announce
   StatusItem.swift       The menu bar icon
   PanelView.swift        The panel
+  CommitsView.swift      Today's commits in the panel, their page, filter and settings
+  CommitsChart.swift     The two charts, drawn by hand
   DetailsView.swift      What an open item shows
   Buttons.swift          The app's buttons, choices and switches, and how things move
   ScrollBar.swift        The app's thin scroll bar, the same with a mouse or a trackpad

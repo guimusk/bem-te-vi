@@ -110,6 +110,7 @@ final class AppModel {
     let team: TeamMonitor
     let catalog: Catalog
     let details: DetailsReader
+    let commitsMonitor: CommitsMonitor
     let singer = Singer()
 
     /// The projects on the list, and what to show and announce about each.
@@ -155,6 +156,15 @@ final class AppModel {
     var stepInBar: Bool { didSet { store.set(stepInBar, forKey: "stepInBar") } }
     /// How the CI appears together with the bird.
     var barStyle: BarStyle { didSet { store.set(barStyle.rawValue, forKey: "barStyle") } }
+    /// What to show about the commits, in the panel and in the menu bar.
+    var commits: CommitsChoice {
+        didSet {
+            guard commits != oldValue else { return }
+            // The demo's people are made up: they can't stay for the next time.
+            if store.string(forKey: "demo") == nil { store.set(try? JSONEncoder().encode(commits), forKey: "commits") }
+            commitsMonitor.set(isOn: commits.isShown || commits.inBar, outside: commits.outside)
+        }
+    }
     /// Runs that ended a few seconds ago: the icon still shows their result.
     private(set) var ended: [Run] = []
 
@@ -176,8 +186,13 @@ final class AppModel {
             to: store.object(forKey: "quietTo") as? Int ?? standard.to)
         inDock = store.bool(forKey: "inDock")
         look = store.string(forKey: "look").flatMap(Look.init) ?? .system
+        let commits =
+            store.data(forKey: "commits").flatMap { try? JSONDecoder().decode(CommitsChoice.self, from: $0) }
+            ?? CommitsChoice()
         #if DEBUG
         if let scene = store.string(forKey: "demo") {
+            let choice = DemoSource.commits(store)
+            self.commits = choice
             let demo = DemoSource(scene: scene)
             me = { try await demo.me() }
             let follows = scene == "empty" ? [] : DemoSource.follows
@@ -186,6 +201,8 @@ final class AppModel {
             team = TeamMonitor(follows: follows, source: demo)
             catalog = Catalog(source: demo)
             details = DetailsReader(source: demo)
+            commitsMonitor = CommitsMonitor(follows: follows, source: demo, outside: choice.outside)
+            commitsMonitor.start()
             team.onNews = { [weak self] in self?.announce($0) }
             team.start()
             monitor.onChange = { [weak self] change in self?.announce(change) }
@@ -202,6 +219,9 @@ final class AppModel {
         team = TeamMonitor(follows: follows, source: source, includeMine: mine)
         catalog = Catalog(source: source)
         details = DetailsReader(source: source)
+        self.commits = commits
+        commitsMonitor = CommitsMonitor(
+            follows: follows, source: source, isOn: commits.isShown || commits.inBar, outside: commits.outside)
         team.onNews = { [weak self] in self?.announce($0) }
         notifier.onShow = { [weak self] cue in self?.singer.perform(cue) }
         monitor.onChange = { [weak self] change in self?.announce(change) }
@@ -213,6 +233,7 @@ final class AppModel {
             Task { @MainActor in
                 self?.monitor.setOnline(online)
                 self?.team.setOnline(online)
+                self?.commitsMonitor.setOnline(online)
             }
         }
         network.start(queue: .main)
@@ -223,6 +244,7 @@ final class AppModel {
         #endif
         monitor.start()
         team.start()
+        commitsMonitor.start()
     }
 
     // MARK: - Projects
@@ -258,6 +280,7 @@ final class AppModel {
         if store.string(forKey: "demo") == nil { store.set(FollowList.data(new), forKey: "follows") }
         monitor.setRepos(Self.withRuns(new))
         team.setFollows(new)
+        commitsMonitor.setFollows(new)
     }
 
     private static func withRuns(_ follows: [Follow]) -> [String] { follows.filter { $0.sees(.runs) }.map(\.repo) }
@@ -290,6 +313,7 @@ final class AppModel {
         inDock = true
         stepInBar = false
         barStyle = BarStyle(saved: nil)
+        commits.reset()
     }
 
     // MARK: - News
