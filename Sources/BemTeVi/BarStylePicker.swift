@@ -7,9 +7,13 @@ struct BarStylePicker: View {
     private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
+            // The rail is the widest, so it gets a line of its own.
+            BarStyleCard(style: .rail, selection: $selection)
             LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(BarStyle.allCases) { style in BarStyleCard(style: style, selection: $selection) }
+                ForEach(BarStyle.allCases.filter { $0 != .rail }) { style in
+                    BarStyleCard(style: style, selection: $selection)
+                }
             }
             // Room for the longest text is set aside, so the page doesn't move with each choice.
             ZStack(alignment: .topLeading) {

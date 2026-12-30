@@ -1,7 +1,7 @@
 // The app's panel, working: rows open in place, a pull request can be copied, projects picked, and it reads again.
 // The same words and rules as the app's PanelView.swift, on made-up people and projects.
 import { REST, face } from './bird.js';
-import { STEPS, run } from './run.js';
+import { STEPS, run as pageRun } from './run.js';
 
 // Icons in the spirit of the system symbols the app uses.
 
@@ -50,7 +50,7 @@ const followed = new Set(PROJECTS);
 /** As many as the app shows. */
 const SHOWN = 4;
 
-let news = [
+const NEWS = [
   {
     id: 'n1', number: 128, who: 'joao', kind: 'pull', title: 'Limite de tentativas no login', repo: 'aurora-api', age: 9,
     facts: 'Aberto · feat/limite-no-login → main', text: 'Depois de cinco senhas erradas, pede para esperar um minuto.', commits: 3,
@@ -114,14 +114,20 @@ const FINISHED = [
   },
 ];
 
-let arrived = 0;
-/** Something a teammate has just done. It goes to the top of every panel. */
-export function addNews() {
-  const item = { ...COMING[arrived % COMING.length], id: `c${arrived++}`, age: 0, isNew: true };
-  news = [item, ...news.map((old) => ({ ...old, age: old.age + 2, isNew: false }))].slice(0, 12);
+/** What a panel shows about the team. The panels share one list, but for the opening, which tells its own story. */
+export const makeNews = (list) => ({ list, arrived: 0 });
+const shared = makeNews(NEWS);
+
+/** Something a teammate has just done. It goes to the top of the list. */
+export function addNews(news = shared, coming = COMING[news.arrived % COMING.length]) {
+  const item = { ...coming, id: `c${news.arrived++}`, age: 0, isNew: true };
+  news.list = [item, ...news.list.map((old) => ({ ...old, age: old.age + 2, isNew: false }))].slice(0, 12);
   paintPanels();
   return item;
 }
+
+/** The pull request of the opening arrives while somebody watches; the others were already there. */
+export const [ARRIVING, ...EARLIER] = NEWS;
 
 // What goes to the clipboard: the same as Clip.swift.
 
@@ -215,7 +221,8 @@ const jobs = (list) =>
     .join('')}</ul>`;
 
 /** The steps of the run the page follows. The first one is the queue, which is no step for the app. */
-function steps({ state, step }) {
+function steps(run) {
+  const { state, step } = run.now;
   return STEPS.slice(1).map(([name], before) => {
     const i = before + 1;
     const isOver = step > i || state === 'passed';
@@ -224,7 +231,8 @@ function steps({ state, step }) {
   });
 }
 
-function liveRow(place, now) {
+function liveRow(place) {
+  const { now } = place.run;
   const isRunning = now.state === 'running';
   const progress = isRunning
     ? `<span class="count">${now.step - 1} de ${STEPS.length - 1} etapas</span></div><div class="track"><i data-track></i></div>`
@@ -235,7 +243,7 @@ function liveRow(place, now) {
     body:
       `${sides('<b>aurora-web</b>', `<span data-time>${now.time}</span>`)}<p>feat/carrinho</p><div class="sides step"><b>${now.title}</b>${progress}` +
       `<small>CI${isRunning ? ' · ubuntu-latest' : ''}</small>`,
-    details: `<p>Carrinho lembra os itens ao voltar</p>${jobs(steps(now))}`,
+    details: `<p>Carrinho lembra os itens ao voltar</p>${jobs(steps(place.run))}`,
     extra: 'job',
   });
 }
@@ -250,14 +258,14 @@ const finishedRow = (place, { id, result, repo, branch, time, jobs: list }) =>
 
 function home(place) {
   if (place.parts === 'english') return `<small class="title">Equipe</small>${newsRow(place, TRANSLATED)}`;
-  const now = run.now;
+  const { now } = place.run;
   const follows = ({ repo }) => followed.has(repo);
   const hasRun = place.parts.includes('run') && followed.has('aurora-web');
   const isActive = hasRun && (now.state === 'queued' || now.state === 'running');
   const isOver = hasRun && (now.state === 'passed' || now.state === 'failed');
-  const last = { id: 'live', result: now.state, repo: 'aurora-web', branch: 'feat/carrinho', time: `${now.time}, agora`, jobs: steps(now) };
+  const last = { id: 'live', result: now.state, repo: 'aurora-web', branch: 'feat/carrinho', time: `${now.time}, agora`, jobs: steps(place.run) };
   const finished = [...(isOver ? [last] : []), ...FINISHED.slice(0, place.parts === 'run' ? 2 : 1).filter(follows)];
-  const team = place.parts.includes('team') ? news.filter(follows).slice(0, SHOWN) : [];
+  const team = place.parts.includes('team') ? place.news.list.filter(follows).slice(0, SHOWN) : [];
   const title = !followed.size ? 'Vamos começar' : !isActive ? 'Nada rodando' : now.state === 'queued' ? '1 na fila' : '1 rodando';
   const section = (name, rows) => (rows ? `<small class="title">${name}</small>${rows}` : '');
   const list = (items, draw) => items.map((item) => draw(place, item)).join('');
@@ -265,7 +273,7 @@ function home(place) {
     `<div class="top"><svg viewBox="0 0 100 100" aria-hidden="true">${face()}</svg><div><b>${title}</b>` +
     `<small>${place.isReading ? 'Lendo o GitHub…' : `Lido às ${lastRead}`}</small></div></div>` +
     section('Equipe', list(team, newsRow)) +
-    section('Rodando e na fila', isActive ? liveRow(place, now) : '') +
+    section('Rodando e na fila', isActive ? liveRow(place) : '') +
     section('Últimas terminadas', list(finished, finishedRow)) +
     `<div class="foot"><button type="button" data-do="again" class="${place.isReading ? 'turning' : ''}">${SYMBOLS.again}Atualizar</button>` +
     `<button type="button" data-do="projects">${SYMBOLS.folder}Projetos</button>` +
@@ -302,10 +310,10 @@ const watcher = new IntersectionObserver((entries) => {
 const sameAs = ({ dataset }) => Object.entries(dataset).map(([name, value]) => `[data-${name}="${value}"]`).join('');
 
 function paint(place) {
-  const { box } = place;
+  const { box, run, news } = place;
   const { state, step, time } = run.now;
   const isLive = place.parts.includes('run');
-  const key = JSON.stringify([place.page, place.isReading, lastRead, news[0].id, [...followed], isLive && [state, step]]);
+  const key = JSON.stringify([place.page, place.isReading, lastRead, news.list[0].id, [...followed], isLive && [state, step]]);
   if (place.key !== key) {
     place.key = key;
     const focused = box.contains(document.activeElement) && document.activeElement;
@@ -327,8 +335,8 @@ export function paintPanels() {
 }
 
 /** Puts a panel in a box, which says in `data-panel` what it shows. `say` tells the visitor something in passing. */
-export function mountPanel(box, { open = null, onSettings, say }) {
-  const place = { box, parts: box.dataset.panel, page: 'home', open, inSight: true };
+export function mountPanel(box, { open = null, onSettings, say, run = pageRun, news = shared }) {
+  const place = { box, run, news, parts: box.dataset.panel, page: 'home', open, inSight: true };
   places.push(place);
   watcher.observe(box);
   paint(place);
@@ -351,6 +359,11 @@ export function mountPanel(box, { open = null, onSettings, say }) {
     place.copied = id;
     for (const button of box.querySelectorAll('[data-do="copy"]')) button.classList.toggle('done', button.dataset.item === id);
   };
+  /** Back to the first page, with everything closed and nothing copied. */
+  const reset = () => {
+    Object.assign(place, { page: 'home', open, copied: null, key: '' });
+    paint(place);
+  };
   const actions = {
     home: () => goTo('home'),
     back: () => goTo('home'),
@@ -362,8 +375,10 @@ export function mountPanel(box, { open = null, onSettings, say }) {
       for (const row of document.querySelectorAll(`[data-row="${item}"]`)) row.parentElement.classList.toggle('original', originals.has(item));
     },
     github: () => say('No app, abre a página certa no GitHub'),
-    async copy({ dataset }, onlyLink) {
-      const item = [TRANSLATED, ...news].find(({ id }) => id === dataset.item);
+    async copy({ dataset }, onlyLink, isTrusted) {
+      // The hand of the opening only shows it: the visitor's clipboard stays as it was.
+      if (!isTrusted) return mark(dataset.item);
+      const item = [TRANSLATED, ...place.news.list].find(({ id }) => id === dataset.item);
       if (!(await copyText(onlyLink ? link(item) : note(item)))) return say('O navegador não deixou copiar');
       mark(item.id);
       say(onlyLink ? 'Só o link foi copiado' : 'Resumo e link copiados');
@@ -377,16 +392,17 @@ export function mountPanel(box, { open = null, onSettings, say }) {
       setTimeout(() => {
         place.isReading = false;
         lastRead = clock();
-        addNews();
+        addNews(place.news);
       }, 750);
     },
   };
-  box.addEventListener('click', ({ target, altKey }) => {
+  box.addEventListener('click', ({ target, altKey, isTrusted }) => {
     const button = target.closest('button');
     if (button?.dataset.row) openRow(button.dataset.row);
-    else if (button) actions[button.dataset.do](button, altKey);
+    else if (button) actions[button.dataset.do](button, altKey, isTrusted);
   });
   box.addEventListener('change', ({ target }) => followed[target.checked ? 'add' : 'delete'](target.dataset.project));
+  return { reset };
 }
 
 // Holding Option shows what the click will do, as the Mac's own menus do.

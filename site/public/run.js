@@ -19,14 +19,18 @@ const duration = (seconds) => {
   return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
 };
 
-/** `at` is what is drawn. It chases `want` like a weight on a spring, so it never jumps. */
-export const run = {
+/** A run. `at` is what is drawn: it chases `want` like a weight on a spring, so it never jumps. */
+export const makeRun = () => ({
   want: 0,
   at: 0,
   speed: 0,
   playing: true,
   fails: false,
   held: false,
+  /** Held without being dragged: everything stays exactly where it was. */
+  frozen: false,
+  /** How many runs in a row ended the same way. */
+  streak: 0,
   isBack: false,
   rest: 0,
 
@@ -53,6 +57,7 @@ export const run = {
   },
 
   tick(dt) {
+    if (this.frozen) return;
     if (this.playing && !this.held) this.advance(dt);
     const goal = Math.min(this.want, this.end);
     const pull = this.held ? 19 : this.isBack ? 5 : 9;
@@ -68,7 +73,10 @@ export const run = {
   advance(dt) {
     if (this.isBack) {
       this.rest += this.at < 0.3 ? dt : 0;
-      if (this.rest > IDLE) Object.assign(this, { isBack: false, fails: !this.fails, rest: 0 });
+      if (this.rest > IDLE) {
+        Object.assign(this, { isBack: false, rest: 0 });
+        this.draw();
+      }
     } else if (this.want >= this.end) {
       this.rest += dt;
       if (this.rest > SEEN) Object.assign(this, { isBack: true, want: 0, rest: 0 });
@@ -80,6 +88,24 @@ export const run = {
     }
   },
 
+  /** Draws how the next run ends. By chance, but never the same way three times in a row. */
+  draw() {
+    const fails = this.streak > 1 ? !this.fails : Math.random() < 0.5;
+    this.streak = fails === this.fails ? this.streak + 1 : 1;
+    this.fails = fails;
+  },
+
+  hold() {
+    Object.assign(this, { held: true, frozen: true, speed: 0 });
+  },
+  drag(moment) {
+    this.frozen = false;
+    this.go(moment);
+  },
+  release() {
+    Object.assign(this, { held: false, frozen: false });
+  },
+
   /** Goes to a moment picked by hand. */
   go(want) {
     Object.assign(this, { want: clamp(want, 0, 100), isBack: false, rest: 0 });
@@ -88,4 +114,7 @@ export const run = {
     this.at = Math.min(this.want, this.end);
     this.speed = 0;
   },
-};
+});
+
+/** The one the page follows. The opening has its own. */
+export const run = makeRun();

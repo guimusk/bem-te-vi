@@ -8,6 +8,8 @@ public struct BarFrame: Sendable, Equatable {
         var done: Double, step: Double, running: Bool, mark: BarMark?
         /// The egg's wobble, in degrees.
         var tilt = 0.0
+        /// How many steps are known, to split the rail.
+        var steps = 0
     }
     var style: BarStyle
     var pose = Pose.rest
@@ -19,13 +21,15 @@ public struct BarFrame: Sendable, Equatable {
     var pop = 1.0
     /// Opacity of the current step, which breathes.
     var pulse = 0.45
+    /// How far the light that crosses the rail is, from 0 to 1. At both ends it is out of sight.
+    var light = 0.0
     /// How many are running, and how many did not fit in the drawing.
     var count = 0, extra = 0
     var title = ""
     var alpha = 1.0
     /// Strength of the number in "glance": dimmed while everything waits in the queue.
     var lit = 1.0
-    /// True for a few seconds after an end, while the result is shown in color.
+    /// True for a few seconds after an end, while the result is shown in color. The rail has color from the start.
     public internal(set) var colored = false
 }
 
@@ -178,6 +182,8 @@ public struct BarAnimator: Sendable {
         // The current step breathes, and the bird blinks right after.
         case .ring: Rhythm(every: 8, moves: [1.5...3])
         case .side: Rhythm(every: 8, moves: [1.5...2.7])
+        // A light crosses the bar, and the bird blinks when it is over.
+        case .rail: Rhythm(every: 8, moves: [1.5...3.1])
         // Turns to the number, blinks, and turns back to you.
         case .glance: Rhythm(every: 10, moves: [1.5...2.2, 2.4...2.65, 3.4...4.1])
         // One egg after the other.
@@ -205,7 +211,9 @@ public struct BarAnimator: Sendable {
         frame.mark = markShown.to > 0 || markShown.value(t) > 0 ? mark : nil
         frame.pop = max(0, Performance.spring(t - markSince, 2.6, 0.6)) * markShown.value(t)
         frame.colored = scene.items.contains { $0.outcome == .passed || $0.outcome == .failed }
-        if alive, style == .ring || style == .side { frame.pulse += 0.4 * Performance.bell(beat, 1.5, 2.7) }
+        if style == .rail, !scene.items.isEmpty { frame.colored = true }
+        if alive, style == .rail, beat > 1.5, beat < 2.8 { frame.light = (beat - 1.5) / 1.3 }
+        if alive, style != .glance, style != .eggs { frame.pulse += 0.4 * Performance.bell(beat, 1.5, 2.7) }
         frame.runs = tracks.enumerated().compactMap { i, track in
             let presence = track.presence.value(t)
             guard presence > 0 || track.presence.to > 0 else { return nil }
@@ -217,7 +225,7 @@ public struct BarAnimator: Sendable {
             }
             return .init(
                 presence: presence, done: track.done.value(t), step: track.item.step, running: track.item.running,
-                mark: track.item.outcome, tilt: tilt)
+                mark: track.item.outcome, tilt: tilt, steps: track.item.total)
         }
         frame.pose.roll = roll.value(t)
         if frame.shown == 0 {
@@ -235,6 +243,7 @@ public struct BarAnimator: Sendable {
             frame.pose.turn = alive ? glance(beat) : turnBack.value(t)
             if alive { frame.pose.blink = Performance.bell(beat, 2.4, 2.65) }
         }
+        if alive, style == .rail { frame.pose.blink = Performance.bell(beat, 2.8, 3.05) }
         if alive, style == .ring { frame.pose.blink = Performance.bell(beat, 2.75, 3) }
         return frame
     }

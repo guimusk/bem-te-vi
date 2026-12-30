@@ -1,26 +1,34 @@
 import AppKit
 
 /// Draws the menu bar icon in a context with the Y axis pointing down.
-/// Measured on a grid 26 units high, the same for the four styles.
+/// Measured on a grid 26 units high, the same for every style.
 public enum BarDrawing {
     public struct Palette: Sendable {
         public var ink: CGColor, good: CGColor, bad: CGColor
-        public init(ink: CGColor, good: CGColor, bad: CGColor) {
+        /// For the rail, the only one with color before the result: what is done, and the wait in the queue.
+        public var run: CGColor, wait: CGColor
+        public init(ink: CGColor, good: CGColor, bad: CGColor, run: CGColor, wait: CGColor) {
             self.ink = ink
             self.good = good
             self.bad = bad
+            self.run = run
+            self.wait = wait
         }
 
         /// A single color: macOS paints it light or dark to match the menu bar.
-        public static let template = Palette(ink: .black, good: .black, bad: .black)
-        /// A green and a red that read well on light and on dark.
+        public static let template = Palette(ink: .black, good: .black, bad: .black, run: .black, wait: .black)
+        /// Colors that read well on light and on dark.
         public static func colors(dark: Bool) -> Palette {
             func rgb(_ r: Double, _ g: Double, _ b: Double) -> CGColor {
                 CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1)
             }
             return dark
-                ? Palette(ink: .white, good: rgb(62, 212, 107), bad: rgb(255, 98, 89))
-                : Palette(ink: .black, good: rgb(26, 127, 55), bad: rgb(207, 34, 46))
+                ? Palette(
+                    ink: .white, good: rgb(62, 212, 107), bad: rgb(255, 98, 89), run: rgb(74, 163, 255),
+                    wait: rgb(255, 176, 74))
+                : Palette(
+                    ink: .black, good: rgb(26, 127, 55), bad: rgb(207, 34, 46), run: rgb(0, 98, 209),
+                    wait: rgb(168, 98, 0))
         }
         func color(_ mark: BarMark?) -> CGColor { mark == .passed ? good : mark == .failed ? bad : ink }
     }
@@ -43,6 +51,7 @@ public enum BarDrawing {
         guard frame.shown > 0 else { return grid }
         switch frame.style {
         case .ring: return grid
+        case .rail: return grid + 52
         case .glance: return frame.mark == nil ? grid : grid + 14
         case .side: return grid + 25
         case .eggs: return grid + slot * Double(max(1, frame.runs.count))
@@ -53,10 +62,14 @@ public enum BarDrawing {
         guard frame.shown > 0 else { return frame.title }
         switch frame.style {
         case .glance where frame.title.isEmpty && frame.mark == nil && frame.count > 0: return "\(frame.count)"
-        case .ring where frame.title.isEmpty && frame.extra > 0 && frame.count > 0: return "\(frame.count)"
+        case .ring where summedUp(frame), .rail where summedUp(frame): return "\(frame.count)"
         case .eggs where frame.extra > 0: return "+\(frame.extra)"
         default: return frame.title
         }
+    }
+
+    private static func summedUp(_ frame: BarFrame) -> Bool {
+        frame.title.isEmpty && frame.extra > 0 && frame.count > 0
     }
 
     // MARK: - Drawing
@@ -90,6 +103,7 @@ public enum BarDrawing {
             context.saveGState()
             context.setAlpha(frame.shown)
             switch frame.style {
+            case .rail: rail(frame, context, palette)
             case .ring:
                 ring(frame, x: middle, radius: 11.2, width: 2.1, context, palette)
                 if let mark = frame.mark { badge(mark, scale: frame.pop * frame.shown, context, palette) }
@@ -176,15 +190,110 @@ public enum BarDrawing {
         }
     }
 
-    /// The result in the corner of the ring: a solid button with the sign cut out.
-    private static func badge(_ mark: BarMark, scale: Double, _ context: CGContext, _ palette: Palette) {
-        let x = 19.9
-        let y = 19.9
+    /// The result, in the corner of the ring or at the end of the rail: a solid button with the sign cut out.
+    private static func badge(
+        _ mark: BarMark, x: Double = 19.9, y: Double = 19.9, scale: Double, _ context: CGContext, _ palette: Palette
+    ) {
         scaled(context, x: x, y: y, by: scale) {
             hole(context) { disc(x, y, 6.7, context, .black) }
             disc(x, y, 5.2, context, palette.color(mark))
             hole(context) { symbol(mark, x: x, y: y, size: 2.5, width: 1.7, context, .black) }
         }
+    }
+
+    // MARK: - Rail
+
+    private static let railStart = grid + 2, railLength = 46.0
+
+    /// One bar per run, split by its steps. The joints close as the bar goes by, and the handle says where it is.
+    private static func rail(_ frame: BarFrame, _ context: CGContext, _ palette: Palette) {
+        let end = railStart + railLength
+        if frame.runs.isEmpty, let mark = frame.mark {
+            if mark == .unknown {
+                // Dashed: there is no progress to show here.
+                for i in 0..<5 { pill(railStart + Double(i) * 9, middle - 2, 5, 4, palette.ink, 1, context) }
+            } else {
+                pill(railStart, middle - 4, railLength, 8, palette.ink, 0.45, context)
+            }
+        }
+        let crowd = frame.runs.reduce(0) { $0 + $1.presence }
+        // Alone it is thick. Each one that arrives makes the others thinner, without a jump.
+        let height = crowd <= 2 ? mix(8, 5.6, clamp(crowd - 1)) : mix(5.6, 4, clamp(crowd - 2))
+        let gap = 3.0
+        var y = middle - (crowd * (height + gap) - gap) / 2
+        for run in frame.runs {
+            context.saveGState()
+            context.setAlpha(frame.shown * run.presence)
+            bar(run, y: y, height: height, frame, context, palette)
+            context.restoreGState()
+            y += run.presence * (height + gap)
+        }
+        if let mark = frame.mark {
+            badge(mark, x: end - 4, y: middle, scale: frame.pop * frame.shown, context, palette)
+        }
+    }
+
+    private static func bar(
+        _ run: BarFrame.Run, y: Double, height: Double, _ frame: BarFrame, _ context: CGContext, _ palette: Palette
+    ) {
+        guard run.mark == nil else {
+            pill(railStart, y, railLength, height, palette.color(run.mark), 1, context)
+            return
+        }
+        // Everything stays inside the round ends.
+        context.saveGState()
+        let whole = CGRect(x: railStart, y: y, width: railLength, height: height)
+        context.addPath(CGPath(roundedRect: whole, cornerWidth: height / 2, cornerHeight: height / 2, transform: nil))
+        context.clip()
+        func fill(_ from: Double, _ to: Double, _ color: CGColor, _ alpha: Double) {
+            guard to > from else { return }
+            context.setFillColor(color.copy(alpha: alpha) ?? color)
+            let x = railStart + from * railLength
+            context.fill(CGRect(x: x, y: y, width: (to - from) * railLength, height: height))
+        }
+        fill(0, 1, palette.ink, 0.3)
+        let now = min(0.94, run.done + run.step)
+        if run.running {
+            fill(run.done, now, palette.run, frame.pulse)
+            fill(0, run.done, palette.run, 1)
+        } else {
+            // In the queue only the tip of the bar has color, and it breathes.
+            fill(0, 0.16, palette.wait, frame.pulse + 0.15)
+        }
+        if frame.light > 0 {
+            let at = mix(-0.2, now + 0.05, frame.light)
+            fill(max(0, at), min(now, at + 0.13), .white, 0.55)
+        }
+        // With too many steps the joints would only be noise.
+        if (2...8).contains(run.steps) {
+            hole(context) {
+                for i in 1..<run.steps {
+                    let joint = Double(i) / Double(run.steps)
+                    let width = 1.7 * clamp((joint - run.done) / 0.05)
+                    let x = railStart + joint * railLength - width / 2
+                    context.fill(CGRect(x: x, y: y, width: width, height: height))
+                }
+            }
+        }
+        context.restoreGState()
+        guard run.running else { return }
+        let x = railStart + max(0.03, run.done) * railLength
+        let reach = height > 7 ? 3.0 : 1.2
+        hole(context) { pill(x - 3, y - reach, 6, height + 2 * reach, .black, 1, context) }
+        pill(x - 1.5, y - reach, 3, height + 2 * reach, palette.ink, 1, context)
+    }
+
+    private static func pill(
+        _ x: Double, _ y: Double, _ width: Double, _ height: Double, _ color: CGColor, _ alpha: Double,
+        _ context: CGContext
+    ) {
+        let round = min(width, height) / 2
+        context.setFillColor(color.copy(alpha: alpha) ?? color)
+        context.addPath(
+            CGPath(
+                roundedRect: CGRect(x: x, y: y, width: width, height: height), cornerWidth: round, cornerHeight: round,
+                transform: nil))
+        context.fillPath()
     }
 
     // MARK: - Eggs
@@ -319,6 +428,7 @@ public enum BarDrawing {
         context.saveGState()
         context.setAlpha(1)
         context.setBlendMode(.clear)
+        context.setFillColor(.black)
         draw()
         context.restoreGState()
     }

@@ -1,4 +1,4 @@
-// The team's day in a chart, a port of CommitsChart.swift on made-up numbers: two styles, and what counts.
+// Today in a chart, a port of CommitsChart.swift on made-up numbers, in two styles.
 
 const NOW = 18 * 60 + 40;
 const WIDTH = 348;
@@ -8,10 +8,11 @@ const TOP = 8;
 const START = 7;
 const DAYS = {
   all: { today: [2, 5, 8, 9, 4, 6, 9, 11, 7, 9, 8, 6], past: [1, 4, 6, 7, 3, 5, 6, 7, 6, 5, 4, 5, 3, 1] },
-  me: { today: [1, 2, 3, 3, 1, 2, 4, 4, 3, 3, 2, 2], past: [0, 1, 2, 3, 1, 2, 2, 3, 2, 2, 1, 1, 1] },
-  // With the merges, and the pull requests and issues that were opened.
-  github: { today: [1, 3, 3, 4, 1, 3, 5, 5, 3, 5, 3, 2], past: [0, 1, 3, 3, 2, 2, 3, 3, 3, 2, 2, 1, 1] },
+  me: { today: [1, 3, 3, 4, 1, 3, 5, 5, 3, 5, 3, 2], past: [0, 1, 3, 3, 2, 2, 3, 3, 3, 2, 2, 1, 1] },
 };
+
+/** How much happened in a whole day. */
+export const sumOf = (who, day) => DAYS[who][day].reduce((total, count) => total + count);
 
 /** The minutes of a day, spread inside each hour. The last hour only goes as far as `end`. */
 const spread = (hours, end = 1440) =>
@@ -62,15 +63,12 @@ export function mountDay(box, form) {
   let phrase;
 
   function paint() {
-    const { who, count, chart } = Object.fromEntries(new FormData(form));
-    form.elements.count.forEach((it) => (it.disabled = who !== 'me'));
-    const likeGitHub = who === 'me' && count === 'github';
-    choice = { climbs: chart === 'climb', data: DAYS[likeGitHub ? 'github' : who] };
+    const { who, chart } = Object.fromEntries(new FormData(form));
+    choice = { climbs: chart !== 'hours', data: DAYS[who] };
     const [today, past] = [spread(choice.data.today, NOW), spread(choice.data.past)];
     const more = today.length - until(past, NOW);
     phrase = more ? `${Math.abs(more)} a ${more > 0 ? 'mais' : 'menos'} que ontem a esta hora` : 'Igual a ontem a esta hora';
-    const noun = likeGitHub ? 'contribuições suas' : who === 'me' ? 'commits seus' : 'commits';
-    part('title').textContent = likeGitHub ? 'Contribuições de hoje' : 'Commits de hoje';
+    const noun = 'contribuições hoje';
     part('total').textContent = today.length;
     part('noun').textContent = noun;
     part('phrase').textContent = phrase;
@@ -94,6 +92,6 @@ export function mountDay(box, form) {
     part('phrase').textContent = phrase;
     plot.querySelector('[data-spot]').removeAttribute('d');
   };
-  form.onchange = paint;
+  form.addEventListener('change', paint);
   paint();
 }

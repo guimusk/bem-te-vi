@@ -1,4 +1,4 @@
-// The CI together with the bird, in the four styles of the menu bar icon. The same timing and the same drawing as the
+// The CI together with the bird, in the styles of the menu bar icon. The same timing and the same drawing as the
 // app (BarAnimator.swift and BarDrawing.swift in Sources/BirdKit), on the same grid, 26 units high.
 import { REST, bell, clamp, glyph, mix, spring } from './bird.js';
 
@@ -6,6 +6,8 @@ const { PI, cos, sin } = Math;
 const TURN = 2 * PI;
 const GOOD = '#3ed46b';
 const BAD = '#ff6259';
+const RUN = '#4aa3ff';
+const WAIT = '#ffb04a';
 const INK = 'currentColor';
 /** The height of the grid, and the width of an egg. */
 const GRID = 26;
@@ -14,29 +16,34 @@ const MIDDLE = GRID / 2;
 
 const LONG_AGO = -1e9;
 
+/** Where the rail starts, and its length. */
+const START = GRID + 2;
+const LENGTH = 46;
+
 /** `width` is the widest the style gets in the demo; `every` is how often it makes its gesture, in seconds. */
 export const STYLES = {
+  rail: {
+    name: 'Trilho',
+    width: 78,
+    every: 8,
+  },
   ring: {
     name: 'Anel no rosto',
-    summary: 'Um arco para cada execução, em volta do pássaro. É o que menos ocupa a barra.',
     width: 26,
     every: 8,
   },
   glance: {
     name: 'De olho',
-    summary: 'O pássaro olha de tempos em tempos para o número de execuções.',
     width: 41,
     every: 10,
   },
   side: {
     name: 'Anel ao lado',
-    summary: 'O pássaro fica quieto e um anel fecha ao lado, com o número dentro.',
     width: 51,
     every: 8,
   },
   eggs: {
     name: 'Ovinhos',
-    summary: 'Um ovo para cada execução, que enche conforme as etapas passam.',
     width: 50,
     every: 9,
   },
@@ -68,8 +75,8 @@ let icons = 0;
 /**
  * One icon. It has no clock of its own: it is told the time, in seconds.
  *
- * A run is `{ id, done, step, queued, end }`: `done` and `step` go from 0 to 1, and `end` is how it ended ('passed' or
- * 'failed'), if it did. `mark` is what stays when nothing runs: 'failed', 'unknown' or null.
+ * A run is `{ id, done, step, steps, queued, end }`: `done` and `step` go from 0 to 1, `steps` is how many there are and
+ * `end` is how it ended ('passed' or 'failed'), if it did. `mark` is what stays when nothing runs: 'failed', 'unknown' or null.
  */
 export class BarIcon {
   constructor(style) {
@@ -149,8 +156,11 @@ export class BarIcon {
     return 0.28 * (spring(beat - 1.5, 1.8, 0.75) - spring(beat - 3.4, 1.7, 0.75));
   }
 
-  /** The SVG for this moment. `still` skips every movement; `width` reserves room, so the bird stays in place. */
-  svg(now, { still = false, width = 0 } = {}) {
+  /**
+   * The SVG for this moment. `still` skips every movement, `width` reserves room, so the bird stays in place, and
+   * `song` replaces the face's position while the bird performs.
+   */
+  svg(now, { still = false, width = 0, song = null } = {}) {
     const time = still ? now + 60 : now;
     const alive = !still && this.runs.some((run) => !run.end);
     const beat = this.beat(now);
@@ -162,6 +172,7 @@ export class BarIcon {
     const look = {
       light: this.light.at(time),
       pulse: 0.45 + (alive ? 0.4 * bell(beat, 1.5, 2.7) : 0),
+      sweep: alive && this.style === 'rail' && beat > 1.5 && beat < 2.8 ? (beat - 1.5) / 1.3 : 0,
       color: (end) => (colored && end === 'passed' ? GOOD : colored && end === 'failed' ? BAD : INK),
     };
 
@@ -176,7 +187,9 @@ export class BarIcon {
 
     const parts = this[this.style]({ runs, mark, pop, shown, look });
     const side = this.style === 'ring' ? mix(22, 17.4, shown) : 22;
-    const face = glyph(this.pose({ time, now, beat, alive, mark }));
+    const own = this.pose({ time, now, beat, alive, mark });
+    // Picks up from where the face was, without a jump.
+    const face = glyph(song ? { ...song, turn: Math.max(song.turn, own.turn), roll: song.roll + own.roll } : own);
     const bird = `<g transform="translate(13 13) scale(${(side / 82).toFixed(4)}) translate(-50 -47)">${face}</g>`;
     const ci = shown ? `<g opacity="${n(shown)}">${parts.svg}</g>` : '';
     let body = bird + ci;
@@ -200,11 +213,41 @@ export class BarIcon {
       pose.turn = alive ? this.gaze(now) : this.turnBack.at(time);
       if (alive) pose.blink = bell(beat, 2.4, 2.65);
     }
+    if (this.style === 'rail' && alive) pose.blink = bell(beat, 2.8, 3.05);
     if (this.style === 'ring' && alive) pose.blink = bell(beat, 2.75, 3);
     return pose;
   }
 
   // Each style says what it draws beside the bird, and how much room it takes.
+
+  rail({ runs, mark, pop, shown, look }) {
+    let svg = '';
+    if (!runs.length && mark === 'unknown') {
+      // Dashed: there is no progress to show here.
+      svg = [0, 1, 2, 3, 4].map((i) => pill(START + i * 9, MIDDLE - 2, 5, 4, INK)).join('');
+    } else if (!runs.length && mark) {
+      svg = pill(START, MIDDLE - 4, LENGTH, 8, INK, 0.45);
+    }
+    const crowd = runs.reduce((sum, { presence }) => sum + presence, 0);
+    // Alone it is thick. Each one that arrives makes the others thinner, without a jump.
+    const height = crowd <= 2 ? mix(8, 5.6, clamp(crowd - 1)) : mix(5.6, 4, clamp(crowd - 2));
+    const gap = 3;
+    let y = MIDDLE - (crowd * (height + gap) - gap) / 2;
+    runs.forEach((run, i) => {
+      svg += `<g opacity="${n(run.presence)}">${bar(run, y, height, `${this.id}r${i}`, look)}</g>`;
+      y += run.presence * (height + gap);
+    });
+    const x = START + LENGTH - 4;
+    if (mark) {
+      const by = pop * shown;
+      const cut = `${this.id}h`;
+      svg =
+        `<mask id="${cut}" maskUnits="userSpaceOnUse" x="24" y="0" width="56" height="26"><rect x="24" width="56" height="26" fill="#fff"/>` +
+        `<circle cx="${x}" cy="${MIDDLE}" r="${n(6.7 * by)}"/></mask><g mask="url(#${cut})">${svg}</g>` +
+        scaled(x, MIDDLE, by, badge(mark, look.color(mark), this.id, x, MIDDLE));
+    }
+    return { width: GRID + 52, svg };
+  }
 
   ring({ runs, mark, pop, shown, look }) {
     return {
@@ -262,10 +305,43 @@ const symbol = (mark, x, y, size, width, color) =>
   ` stroke-width="${n(width / size)}" stroke-linecap="round" stroke-linejoin="round"/>`;
 
 /** The result in the corner of the ring: a solid button with the sign cut out. */
-const badge = (mark, color, id) =>
-  `<mask id="${id}k" maskUnits="userSpaceOnUse" x="13" y="13" width="14" height="14">` +
-  `<rect x="13" y="13" width="14" height="14" fill="#fff"/>${symbol(mark, 19.9, 19.9, 2.5, 1.7, '#000')}</mask>` +
-  `<circle cx="19.9" cy="19.9" r="5.2" fill="${color}" mask="url(#${id}k)"/>`;
+const badge = (mark, color, id, x = 19.9, y = 19.9) =>
+  `<mask id="${id}k" maskUnits="userSpaceOnUse" x="${x - 7}" y="${y - 7}" width="14" height="14">` +
+  `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" fill="#fff"/>${symbol(mark, x, y, 2.5, 1.7, '#000')}</mask>` +
+  `<circle cx="${x}" cy="${y}" r="5.2" fill="${color}" mask="url(#${id}k)"/>`;
+
+const pill = (x, y, width, height, color, opacity = 1) =>
+  `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="${n(Math.min(width, height) / 2)}" fill="${color}" opacity="${n(opacity)}"/>`;
+
+/** A run as a bar split by its steps. The joints close as the bar goes by, and the handle says where it is. */
+function bar(run, y, height, id, { pulse, sweep, color }) {
+  if (run.end) return pill(START, y, LENGTH, height, color(run.end));
+  const fill = (from, to, ink, opacity) =>
+    to > from
+      ? `<rect x="${n(START + from * LENGTH)}" y="${n(y)}" width="${n((to - from) * LENGTH)}" height="${n(height)}" fill="${ink}" opacity="${n(opacity)}"/>`
+      : '';
+  const now = Math.min(0.94, run.done + run.step);
+  // In the queue only the tip of the bar has color, and it breathes.
+  let inside = fill(0, 1, INK, 0.3);
+  inside += run.queued ? fill(0, 0.16, WAIT, pulse + 0.15) : fill(run.done, now, RUN, pulse) + fill(0, run.done, RUN, 1);
+  if (sweep) {
+    const at = mix(-0.2, now + 0.05, sweep);
+    inside += fill(Math.max(0, at), Math.min(now, at + 0.13), '#fff', 0.55);
+  }
+  let holes = '';
+  // With too many steps the joints would only be noise.
+  for (let i = 1; i < run.steps && run.steps <= 8; i++) {
+    const width = 1.7 * clamp((i / run.steps - run.done) / 0.05);
+    holes += `<rect x="${n(START + (i / run.steps) * LENGTH - width / 2)}" y="${n(y)}" width="${n(width)}" height="${n(height)}"/>`;
+  }
+  const x = START + Math.max(0.03, run.done) * LENGTH;
+  const reach = height > 7 ? 3 : 1.2;
+  if (!run.queued) holes += pill(x - 3, y - reach, 6, height + 2 * reach, '#000');
+  return (
+    `<mask id="${id}" maskUnits="userSpaceOnUse" x="24" y="0" width="56" height="26">${pill(START, y, LENGTH, height, '#fff')}${holes}</mask>` +
+    `<g mask="url(#${id})">${inside}</g>${run.queued ? '' : pill(x - 1.5, y - reach, 3, height + 2 * reach, INK)}`
+  );
+}
 
 function arcPath(x, radius, from, to) {
   if (to - from > TURN - 0.001) return `M${x} ${n(MIDDLE - radius)}a${radius} ${radius} 0 1 1-.01 0z`;

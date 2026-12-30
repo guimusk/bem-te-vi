@@ -290,7 +290,7 @@ extension DemoSource {
 @MainActor enum DemoPanel {
     private static var window: NSPanel?
 
-    /// `-icons file.png` draws the four styles in many situations, enlarged, on a light and on a dark menu bar.
+    /// `-icons file.png` draws every style in many situations, enlarged, on a light and on a dark menu bar.
     private static func photograph(to path: String) {
         func run(_ id: String, _ done: Int, _ outcome: BarMark? = nil, running: Bool = true) -> BarItem {
             BarItem(id: id, done: done, total: 8, running: running, outcome: outcome)
@@ -303,13 +303,13 @@ extension DemoSource {
             .init(items: (0..<6).map { run("\($0)", $0) }), .init(items: [run("a", 3)], title: "Tests"),
         ]
         let zoom: CGFloat = 3
-        let cell = NSSize(width: 235, height: 84)
-        let sheet = NSImage(size: NSSize(width: 7 * cell.width, height: 16 * cell.height), flipped: true) { _ in
+        let cell = NSSize(width: 300, height: 84)
+        let sheet = NSImage(size: NSSize(width: 7 * cell.width, height: 20 * cell.height), flipped: true) { _ in
             for (half, look) in [NSAppearance.Name.aqua, .darkAqua].enumerated() {
                 NSAppearance(named: look)?.performAsCurrentDrawingAppearance {
-                    let top = CGFloat(half) * 8 * cell.height
+                    let top = CGFloat(half) * 10 * cell.height
                     NSColor(white: look == .aqua ? 0.92 : 0.14, alpha: 1).setFill()
-                    NSRect(x: 0, y: top, width: 7 * cell.width, height: 8 * cell.height).fill()
+                    NSRect(x: 0, y: top, width: 7 * cell.width, height: 10 * cell.height).fill()
                     for (line, style) in BarStyle.allCases.enumerated() {
                         for (i, scene) in scenes.enumerated() {
                             var bar = BarAnimator(style: style)
