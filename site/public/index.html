@@ -25,7 +25,7 @@
 <nav class="menu" aria-label="Principal">
   <button class="bird" id="bird" type="button" aria-label="Ouvir o canto"><svg viewBox="9 6 82 82" aria-hidden="true"></svg></button>
   <a class="brand" href="#inicio">Bem-te-vi</a>
-  <div class="links" id="links"><a href="#canto">Sons</a><a href="#ci">CI</a><a href="#instalar">Instalar</a><a href="#duvidas">Dúvidas</a></div>
+  <div class="links" id="links"><a href="#canto">Sons</a><a href="#ci">CI</a><a href="#commits">Commits</a><a href="#instalar">Instalar</a><a href="#duvidas">Dúvidas</a></div>
   <button class="tray" id="tray" type="button" aria-expanded="false" aria-controls="drop" aria-label="Abrir o painel do app"><span class="icon" data-icon></span></button>
   <span class="clock" data-clock></span>
   <div class="panel drop" id="drop" data-panel="team run" hidden></div>
@@ -106,7 +106,7 @@
   <section class="band sheet" id="ci">
     <div class="in">
       <h2>O CI, junto do pássaro</h2>
-      <p class="lead">São quatro estilos para acompanhar as execuções do GitHub Actions. Escolha o seu nos ajustes e troque quando quiser.</p>
+      <p class="lead">São quatro estilos para acompanhar as execuções do GitHub Actions e do Woodpecker. Escolha o seu nos ajustes e troque quando quiser.</p>
       <div class="stage">
         <div class="menubar" aria-hidden="true"><span class="icon" data-icon></span><span data-clock></span></div>
         <div class="notice" id="told" aria-hidden="true">
@@ -142,6 +142,49 @@
     </div>
   </section>
 
+  <section class="band" id="commits">
+    <div class="in">
+      <h2>O dia da equipe, num gráfico</h2>
+      <p class="lead">Quantos commits chegaram à branch principal hoje, ao lado de ontem. Troque as opções e passe o mouse ou o dedo no gráfico.</p>
+      <div class="desk">
+        <div>
+          <form class="filter" id="day-form">
+            <fieldset class="seg"><legend>Quem</legend><div><label><input type="radio" name="who" value="all" checked><span>Total</span></label><label><input type="radio" name="who" value="me"><span>Só eu</span></label></div></fieldset>
+            <fieldset class="seg"><legend>Contar</legend><div><label><input type="radio" name="count" value="commits" checked><span>Só commits</span></label><label><input type="radio" name="count" value="github"><span>Como no GitHub</span></label></div></fieldset>
+            <fieldset class="seg"><legend>Gráfico</legend><div><label><input type="radio" name="chart" value="climb" checked><span>Subida</span></label><label><input type="radio" name="chart" value="hours"><span>Hora a hora</span></label></div></fieldset>
+          </form>
+          <ul class="points">
+            <li><b>Como no GitHub</b> soma os seus merges e os PRs e issues que você abriu, para chegar perto do número do seu perfil.</li>
+            <li>No app, dá para comparar até quatro colegas, escolher os projetos e trocar ontem pela semana passada.</li>
+          </ul>
+        </div>
+        <div class="panel day" id="day">
+          <small class="title" data-day="title">Commits de hoje</small>
+          <p class="sum"><b data-day="total"></b><span data-day="noun"></span></p>
+          <small class="now-words" data-day="phrase"></small>
+          <svg viewBox="0 0 348 106" role="img" data-day="plot"></svg>
+          <div class="hours" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+          <p class="keys"><span class="key">Hoje</span><span class="key old" data-day="past"></span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band sheet" id="traducao">
+    <div class="in halves">
+      <div>
+        <h2>Texto em inglês, lido em português</h2>
+        <p class="lead">Abra um commit ou um PR escrito em inglês e ele aparece traduzido. Quem traduz é o próprio Mac: é grátis e o texto não sai dele.</p>
+        <ul class="points">
+          <li>O app sempre avisa que traduziu, e um clique mostra o original.</li>
+          <li>Partes como <code>fix(login):</code> e o número do PR ficam como estão.</li>
+          <li>Prefere ler em inglês? Desligue nos ajustes.</li>
+        </ul>
+      </div>
+      <div class="panel" data-panel="english"></div>
+    </div>
+  </section>
+
   <section class="band" id="detalhes">
     <div class="in">
       <h2>Discreto quando está tudo bem. Claro quando não está.</h2>
@@ -163,7 +206,7 @@
         <div>
           <figure class="picture"><div class="beat" id="beat" aria-hidden="true"></div><figcaption><span>Nada rodando</span><span>Uma execução rodando</span></figcaption></figure>
           <h3>Consulta só o necessário</h3>
-          <p>O CI, a cada 30 segundos, ou a cada 12 quando algo roda. A equipe, a cada minuto. Sem novidade, a leitura não gasta o seu limite do GitHub. Acompanhar as etapas de uma execução gasta um pouco.</p>
+          <p>O CI, a cada 30 segundos, ou a cada 12 quando algo roda. A equipe, a cada minuto. Sem novidade, a leitura não gasta o seu limite do GitHub. Acompanhar as etapas de uma execução gasta um pouco, e o gráfico de commits usa um limite à parte.</p>
         </div>
         <div>
           <ul class="picture lines ticks">
@@ -182,7 +225,7 @@
     <div class="in">
       <h2>Leve como um ícone deve ser</h2>
       <ul class="numbers">
-        <li><b>2 MB</b>é o tamanho do app</li>
+        <li><b>3 MB</b>é o tamanho do app</li>
         <li><b>1 min</b>entre uma leitura da equipe e a próxima</li>
         <li><b>0</b>bibliotecas de terceiros</li>
         <li><b>0</b>servidores nossos: o Mac fala direto com o GitHub</li>
@@ -213,7 +256,10 @@ open dist/Bem-te-vi.app</pre>
       <div class="questions">
         <details open><summary>Funciona com repositório privado?</summary><p>Sim. Instale o gh, o programa do GitHub para o Terminal, e entre na sua conta. O app usa esse login e mostra só os projetos que você escolher.</p></details>
         <details><summary>Onde fica a minha chave?</summary><p>Com o programa gh. O Bem-te-vi pede a chave a ele, guarda só na memória e envia apenas para o GitHub. Nunca grava em arquivo.</p></details>
+        <details><summary>Funciona com o Woodpecker?</summary><p>Sim, sem outro login. O Woodpecker escreve no GitHub como cada execução está indo, e o app lê de lá. O passo a passo continua na página do Woodpecker.</p></details>
+        <details><summary>A tradução manda o meu texto para algum lugar?</summary><p>Não. O app usa o tradutor da Apple, que funciona dentro do Mac. Se faltar o idioma, o macOS pergunta antes de baixar. Como toda tradução automática, um termo técnico pode sair estranho.</p></details>
         <details><summary>Ele consegue mexer no meu CI?</summary><p>O app só lê. Não inicia, cancela nem repete execuções. Para isso, um toque abre a página certa no GitHub.</p></details>
+        <details><summary>Dá para deixar o painel sempre à vista?</summary><p>Dá. O ícone no Dock abre o painel numa janela, que pode ficar em outro monitor. Se preferir só a barra de menus, desligue o Dock nos ajustes.</p></details>
         <details><summary>E se eu preferir sem animação?</summary><p>Com Reduzir Movimento ligado no Mac, tudo troca de estado sem se mexer. No modo de pouca energia, o ícone do CI na barra também fica parado.</p></details>
         <details><summary>Dá para usar sem som?</summary><p>Dá. Cada som se desliga sozinho nos ajustes, e o pássaro continua se mexendo na barra.</p></details>
         <details><summary>Serve para vigiar a equipe?</summary><p>Não. Não há ranking, meta nem histórico por pessoa. Uma tela conta os commits do dia de cada pessoa, em ordem alfabética, e o gráfico só compara colegas se você escolher quem. É o que você já pode ver no GitHub.</p></details>
