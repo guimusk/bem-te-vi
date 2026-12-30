@@ -46,7 +46,7 @@ More options, in any combination:
 | `-filter YES`, `-all YES` | With the filter open, and with the whole list of the team |
 | `-english YES` | With `-open a1`, that item is in English, to see it being translated |
 | `-snapshot file.png -wait 3` | With `-panel`, saves a picture of it after 3 seconds and quits |
-| `-icons file.png` | Draws the menu bar icon in its four styles and several situations |
+| `-icons file.png` | Draws the menu bar icon in its five styles and several situations |
 | `-listeners file.txt` | Lists the apps using the microphone, to check the silence in calls |
 
 ## Making a change

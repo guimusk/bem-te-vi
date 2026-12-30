@@ -44,7 +44,7 @@ private func isAtRest(_ frame: BarFrame) -> Bool {
         for style in BarStyle.allCases { #expect(BarStyle(saved: style.rawValue) == style) }
         #expect(BarStyle(saved: nil) == .standard)
         #expect(BarStyle(saved: "orbit") == .standard)
-        #expect(Set(BarStyle.allCases.map(\.name)).count == 4)
+        #expect(Set(BarStyle.allCases.map(\.name)).count == 5)
     }
 
     /// Without any color, every situation must have a drawing of its own.
@@ -176,7 +176,19 @@ private func isAtRest(_ frame: BarFrame) -> Bool {
         let many = BarScene(items: (0..<7).map { run("\($0)", $0) })
         #expect(settled(many, .ring).runs.count == 1 && settled(many, .ring).count == 7)
         #expect(settled(many, .eggs).runs.count == 3 && settled(many, .eggs).extra == 4)
+        // One run needs no number beside it.
+        #expect(BarDrawing.width(settled(.init(items: [run("a")]), .ring)) == BarDrawing.grid)
+        #expect(BarDrawing.width(settled(many, .rail)) > BarDrawing.width(settled(.init(items: [run("a")]), .rail)))
         #expect(BarDrawing.width(settled(many, .ring)) > BarDrawing.width(settled(.init(items: [run("a")]), .ring)))
+    }
+
+    @Test func theRailHasColorFromTheStartAndOnlyWhileThereIsARun() {
+        #expect(settled(.init(items: [run("a", 3)]), .rail).colored)
+        #expect(settled(.init(items: [run("a", running: false)]), .rail).colored)
+        #expect(!settled(.init(items: [run("a", 3)]), .ring).colored)
+        // The mark that stays is a single color, for macOS to paint.
+        #expect(!settled(.init(mark: .failed), .rail).colored)
+        #expect(settled(.init(items: (0..<7).map { run("\($0)", $0) }), .rail).runs.count == 1)
     }
 
     @Test func aFailureIsNotHiddenByASuccess() {

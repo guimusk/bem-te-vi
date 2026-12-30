@@ -118,15 +118,16 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
   commit, and the app reads it from GitHub. They show the result, the time and a link, but not the steps.
 - What the clock starts, on either of them, only makes a sound when it fails.
 
-The icon comes in four styles. Pick one in **Ajustes** (Settings):
+The icon comes in five styles. Pick one in **Ajustes** (Settings):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/styles-dark.png">
-  <img src="docs/styles-light.png" alt="The four styles in Settings: a ring around the bird, the bird glancing at a number, a ring beside the bird and eggs beside the bird" width="362">
+  <img src="docs/styles-light.png" alt="The five styles in Settings: a colored bar beside the bird, a ring around the bird, the bird glancing at a number, a ring beside the bird and eggs beside the bird" width="492">
 </picture>
 
 | Style | How it shows the runs |
 | --- | --- |
+| **Trilho** (rail) | A colored bar for each run, up to three, that moves forward with every step. The easiest to see from afar, and the one it starts with |
 | **Anel no rosto** (ring on the face) | One stretch of the ring for each run. Takes the least room |
 | **De olho** (keeping an eye) | The bird glances at the number of runs from time to time |
 | **Anel ao lado** (ring beside it) | The bird stays still, and a ring closes beside it |
@@ -230,7 +231,7 @@ Sources/BirdKit/         The bird
   Act.swift              The bird's gesture for each of the other sounds
   Shapes.swift           The outlines for a pose: a striped ball that can turn
   BirdDrawing.swift      Draws them, in color or in a single color for the menu bar
-  BarStyle.swift         The four styles of the menu bar icon
+  BarStyle.swift         The five styles of the menu bar icon
   BarScene.swift         What the icon has to show: the runs and how they ended
   BarAnimator.swift      The movement from one situation to the next
   BarDrawing.swift       Draws the icon
