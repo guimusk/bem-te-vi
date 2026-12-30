@@ -19,8 +19,8 @@ const duration = (seconds) => {
   return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
 };
 
-/** `at` is what is drawn. It chases `want` like a weight on a spring, so it never jumps. */
-export const run = {
+/** A run. `at` is what is drawn: it chases `want` like a weight on a spring, so it never jumps. */
+export const makeRun = () => ({
   want: 0,
   at: 0,
   speed: 0,
@@ -88,4 +88,7 @@ export const run = {
     this.at = Math.min(this.want, this.end);
     this.speed = 0;
   },
-};
+});
+
+/** The one the page follows. The opening has its own. */
+export const run = makeRun();

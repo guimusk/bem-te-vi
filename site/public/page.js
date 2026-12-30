@@ -1,8 +1,9 @@
 // The page's demos. Everything runs on made-up people and projects, and follows the app's own rules and words.
-import { NOTES, REST, face, glyph, pose } from './bird.js';
+import { REST, face, glyph, pose } from './bird.js';
 import { BarIcon, STYLES } from './bar.js';
 import { mountDay } from './day.js';
-import { addNews, clock, copyText, mountPanel, paintPanels } from './panel.js';
+import { clock, copyText, mountPanel, paintPanels } from './panel.js';
+import { makeMac } from './mac.js';
 import { makeRail } from './rail.js';
 import { STEPS, run } from './run.js';
 import { CUES, hush, perform } from './sounds.js';
@@ -23,7 +24,7 @@ function say(text) {
 
 // The menu bar icon, wherever it shows up. Only what is on the screen is drawn.
 
-let style = 'ring';
+let style = 'rail';
 const icons = new Map();
 const inSight = new Set();
 const watcher = new IntersectionObserver((entries) => {
@@ -32,17 +33,17 @@ const watcher = new IntersectionObserver((entries) => {
 });
 
 /** `scene` says what an icon shows: a function for the live ones, or a fixed situation. */
-function addIcon(place, scene, itsStyle, { roomy = false } = {}) {
-  icons.set(place, { scene, itsStyle, roomy });
+function addIcon(place, scene, itsStyle, { roomy = false, song = () => null } = {}) {
+  icons.set(place, { scene, itsStyle, roomy, song });
   watcher.observe(place);
 }
 
 let lastFailed = false;
-function liveScene() {
-  const { state, step } = run.now;
+const liveScene = () => sceneOf(run, lastFailed);
+function sceneOf({ now: { state, step } }, lastFailed = false) {
   if (state === 'idle') return { runs: [], mark: lastFailed ? 'failed' : null };
   const share = 1 / (STEPS.length - 1);
-  const it = { id: 'run', done: Math.max(0, step - 1) * share, step: 0 };
+  const it = { id: 'run', done: Math.max(0, step - 1) * share, step: 0, steps: STEPS.length - 1 };
   if (state === 'queued') it.queued = true;
   else if (state === 'running') it.step = share;
   else Object.assign(it, { done: 1, end: state });
@@ -63,7 +64,7 @@ function paintIcons() {
       // A new icon starts already settled, instead of appearing on the screen.
       entry.icon.show(scene.runs, scene.mark, isFresh ? now - 9 : now);
     }
-    const html = entry.icon.svg(now, { still: calm.matches, width: entry.roomy ? STYLES[wanted].width : 0 });
+    const html = entry.icon.svg(now, { still: calm.matches, width: entry.roomy ? STYLES[wanted].width : 0, song: entry.song() });
     if (entry.html !== html) {
       entry.html = html;
       place.innerHTML = html;
@@ -71,12 +72,12 @@ function paintIcons() {
   }
 }
 
-const half = { id: 'a', done: 0.5, step: 1 / 6 };
+const half = { id: 'a', done: 0.5, step: 1 / 6, steps: 6 };
 const SITUATIONS = [
   ['Nada rodando', [], null],
-  ['Na fila', [{ id: 'a', done: 0, step: 0, queued: true }], null],
+  ['Na fila', [{ id: 'a', done: 0, step: 0, steps: 6, queued: true }], null],
   ['1 rodando', [half], null],
-  ['2 rodando', [half, { id: 'b', done: 0.17, step: 1 / 6 }], null],
+  ['2 rodando', [half, { id: 'b', done: 1 / 6, step: 1 / 6, steps: 6 }], null],
   ['Passou', [{ id: 'a', done: 1, end: 'passed' }], null],
   ['Falhou', [{ id: 'a', done: 1, end: 'failed' }], null],
   ['A última falhou', [], 'failed'],
@@ -150,9 +151,15 @@ function tick(ms) {
   requestAnimationFrame(tick);
   // Without movement, everything changes at once, twice a second.
   if (calm.matches && ms - last < 500) return;
-  run.tick(Math.min(calm.matches ? 0.5 : 0.1, (ms - last) / 1000));
+  const dt = Math.min(calm.matches ? 0.5 : 0.1, (ms - last) / 1000);
+  run.tick(dt);
   if (calm.matches) run.jump();
   last = ms;
+  // The Mac's story only goes on while somebody can see it.
+  if (inSight.has($('mac'))) {
+    mac.tick(dt);
+    chapters[mac.chapter]?.style.setProperty('--done', mac.progress);
+  }
   paintRun(ms / 1000);
   paintPanels();
   if (ms - lastIcons < 1000 / 31) return;
@@ -160,51 +167,32 @@ function tick(ms) {
   paintIcons();
 }
 
-// The bird and its sounds: in the opening, on the bar and where each sound can be heard.
+// The bird and its sounds: in the opening's Mac, on the bar and where each sound can be heard.
 
 const isLoud = () => $('sound').getAttribute('aria-pressed') === 'true';
-const words = [...$('song').children];
-const drawOpening = (isSong) => (p, t) => {
-  $('face').firstElementChild.innerHTML = face(p);
-  $('glyph').innerHTML = glyph(p);
-  words.forEach((word, i) => {
-    const since = t === null ? -1 : t - NOTES[i][0];
-    word.classList.toggle('on', isSong && since > -0.02 && since < NOTES[i][1] + 0.05);
-  });
-};
 const drawOnBar = (p) => ($('bird').firstElementChild.innerHTML = glyph(p));
+$('bird').onclick = () => perform('commit', { draw: drawOnBar });
 
-function arrive(silent) {
-  const { who, kind, title, repo } = addNews();
-  perform(kind, {
-    silent: silent || !isLoud(),
-    draw: drawOpening(kind === 'commit'),
-    onStart() {
-      const { name } = CUES[kind];
-      $('news-title').textContent = `${who} ${{ Commit: 'subiu commit', Merge: 'fez merge' }[name] ?? 'abriu um PR'}`;
-      $('news-body').textContent = `${title} · ${repo}`;
-      $('news').classList.add('in-sight');
-      clearTimeout(newsTimer);
-      newsTimer = setTimeout(() => $('news').classList.remove('in-sight'), 4300);
-    },
-  });
-}
-let newsTimer = 0;
-
-// Once, without a sound, for who is still at the top of the page.
-const greeting = calm.matches ? 0 : setTimeout(() => !document.hidden && scrollY < 300 && arrive(true), 1800);
-$('push').onclick = () => {
-  clearTimeout(greeting);
-  arrive(false);
+const chapters = [...$('chapters').querySelectorAll('button')];
+const openStyles = () => {
+  openPanel(false);
+  $('styles').closest('.stage').scrollIntoView({ block: 'center' });
+  $('styles').querySelector(':checked').focus({ preventScroll: true });
+  say('No app, são os Ajustes. Aqui, escolha o seu ícone');
 };
-$('face').onclick = () => {
-  clearTimeout(greeting);
-  perform('commit', { silent: !isLoud(), draw: drawOpening(true) });
-};
-$('bird').onclick = () => {
-  clearTimeout(greeting);
-  perform('commit', { draw: drawOnBar });
-};
+const mac = makeMac($('mac'), {
+  say,
+  onSettings: openStyles,
+  calm: () => calm.matches,
+  sing: (kind) =>
+    perform(kind, { silent: !isLoud(), draw: (p) => (mac.song = p), onEnd: () => (mac.song = null) }),
+  onChange() {
+    $('show').textContent = mac?.playing ? 'Pausar' : 'Continuar';
+    chapters.forEach((it, i) => it.toggleAttribute('aria-current', i === mac?.chapter));
+  },
+});
+chapters.forEach((it, i) => (it.onclick = () => mac.go(i)));
+$('show').onclick = () => mac.play(!mac.playing);
 $('sound').onclick = () => {
   $('sound').setAttribute('aria-pressed', !isLoud());
   if (!isLoud()) hush();
@@ -248,7 +236,14 @@ $('cues').onclick = ({ target }) => {
 
 // The rest of the page.
 
-const paintClocks = () => all('[data-clock]').forEach((place) => (place.textContent = clock()));
+const day = (options) => new Date().toLocaleDateString('pt-BR', options).replace(/\./g, '');
+function paintClocks() {
+  const fill = (name, text) => all(`[data-${name}]`).forEach((place) => (place.textContent = text));
+  fill('clock', clock());
+  fill('date', day({ weekday: 'short', day: 'numeric', month: 'short' }).replace(',', ''));
+  fill('weekday', day({ weekday: 'short' }));
+  fill('day-number', new Date().getDate());
+}
 
 const tray = $('tray');
 function openPanel(isOpen) {
@@ -263,16 +258,11 @@ document.addEventListener('keydown', ({ key }) => {
   openPanel(false);
   tray.focus();
 });
-all('[data-panel]').forEach((box) =>
+all('[data-panel]:not(#mac-panel)').forEach((box) =>
   mountPanel(box, {
     say,
     open: { team: 'n1', english: 'en' }[box.dataset.panel] ?? null,
-    onSettings() {
-      openPanel(false);
-      $('styles').closest('.stage').scrollIntoView({ block: 'center' });
-      $('styles').querySelector(':checked').focus({ preventScroll: true });
-      say('No app, são os Ajustes. Aqui, escolha o seu ícone');
-    },
+    onSettings: openStyles,
   }),
 );
 
@@ -323,14 +313,13 @@ $('styles').innerHTML = styles
       `<span><b>${name}</b><small>${summary}</small></span></label>`,
   )
   .join('');
-$('four').innerHTML = styles.map(([, { name }]) => `<div><span class="icon"></span>${name}</div>`).join('');
 $('situations').innerHTML = SITUATIONS.map(([name]) => `<div>${name}<span class="icon"></span></div>`).join('');
 
 all('[data-icon]').forEach((place) => addIcon(place, liveScene));
-for (const list of ['styles', 'four'])
-  $(list)
-    .querySelectorAll('.icon')
-    .forEach((place, i) => addIcon(place, liveScene, styles[i][0], { roomy: true }));
+addIcon($('mac').querySelector('[data-mac="icon"]'), () => sceneOf(mac.ci), undefined, { song: () => mac.song });
+$('styles')
+  .querySelectorAll('.icon')
+  .forEach((place, i) => addIcon(place, liveScene, styles[i][0], { roomy: true }));
 $('situations')
   .querySelectorAll('.icon')
   .forEach((place, i) => addIcon(place, { runs: SITUATIONS[i][1], mark: SITUATIONS[i][2] }));
@@ -345,7 +334,6 @@ $('styles').onchange = ({ target }) => pick(target.value);
 pick(style);
 paintClocks();
 setInterval(paintClocks, 15_000);
-drawOpening(false)(REST, null);
 drawOnBar(REST);
 $('perch').innerHTML = face();
 markLink();
@@ -353,8 +341,16 @@ document.fonts.ready.then(markLink);
 
 watcher.observe($('scene'));
 new ResizeObserver(([{ contentRect }]) => (railWidth = contentRect.width)).observe($('scene'));
-// It starts under way, so the first look already shows something.
-run.playing = !calm.matches;
-run.go(24);
-run.jump();
+// The run waits for somebody to get to it, and starts under way: the first look already shows something.
+run.playing = false;
+const starter = new IntersectionObserver((entries) => {
+  if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
+  starter.disconnect();
+  run.playing = !calm.matches;
+  run.go(24);
+  run.jump();
+});
+for (const place of [$('scene'), $('styles')]) starter.observe(place);
+watcher.observe($('mac'));
+mac.go(0);
 requestAnimationFrame(tick);

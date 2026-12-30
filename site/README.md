@@ -6,14 +6,15 @@ The page for `bemtevi.serkover.com`, in Portuguese. Plain HTML, CSS and JavaScri
 | --- | --- |
 | `public/index.html` | The page |
 | `public/style.css` | Its styles, for light and dark |
-| `public/page.js` | Puts the page together: the bar, the news, the notices and the menu bar icon |
+| `public/page.js` | Puts the page together: the bar, the sections, the notices and the menu bar icon |
+| `public/mac.js` | The MacBook at the top: Claude Code at work, the pointer that clicks, and the story in five chapters |
 | `public/panel.js` | The app's panel, working on made-up news: a port of `PanelView.swift`, `Buttons.swift`, `CopyButton.swift` and `Clip.swift` |
 | `public/day.js` | The chart of the team's commits, a port of `CommitsChart.swift` |
-| `public/run.js` | The run the whole page follows, from the queue to the result |
+| `public/run.js` | A run, from the queue to the result. The page follows one, and the MacBook has its own |
 | `public/rail.js` | The bar of that run, which can be dragged |
 | `public/sounds.js` | The bird's gesture for each sound, a port of `Act.swift`, and how to play them |
 | `public/bird.js` | The bird, a port of `Pose.swift` and `Shapes.swift` |
-| `public/bar.js` | The menu bar icon in its four styles, a port of `BarAnimator.swift` and `BarDrawing.swift` |
+| `public/bar.js` | The menu bar icon in its five styles, a port of `BarAnimator.swift` and `BarDrawing.swift` |
 | `public/song.wav`, `public/sounds/` | The song and the other sounds, the same as in the app at half the sample rate |
 | `public/icon.svg` | The tab icon |
 | `wrangler.jsonc` | The Cloudflare Worker that serves `public/` |
