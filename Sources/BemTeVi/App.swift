@@ -112,6 +112,7 @@ final class AppModel {
     let details: DetailsReader
     let commitsMonitor: CommitsMonitor
     let singer = Singer()
+    let translator = Translator()
 
     /// The projects on the list, and what to show and announce about each.
     private(set) var follows: [Follow]
@@ -137,6 +138,8 @@ final class AppModel {
             store.set(quiet.to, forKey: "quietTo")
         }
     }
+    /// Translates what is in English when an item is opened.
+    var translates: Bool { didSet { store.set(translates, forKey: "translates") } }
     /// Shows the app in the Dock too. The menu bar icon is always there.
     var inDock: Bool { didSet { store.set(inDock, forKey: "inDock") } }
     var look: Look {
@@ -162,14 +165,15 @@ final class AppModel {
             guard commits != oldValue else { return }
             // The demo's people are made up: they can't stay for the next time.
             if store.string(forKey: "demo") == nil { store.set(try? JSONEncoder().encode(commits), forKey: "commits") }
-            commitsMonitor.set(isOn: commits.isShown || commits.inBar, outside: commits.outside)
+            commitsMonitor.set(
+                isOn: commits.isShown || commits.inBar, outside: commits.readsOutside, opened: commits.likeGitHub)
         }
     }
     /// Runs that ended a few seconds ago: the icon still shows their result.
     private(set) var ended: [Run] = []
 
     init() {
-        store.register(defaults: ["notifyStart": true, "notifyTeam": true, "inDock": true])
+        store.register(defaults: ["notifyStart": true, "notifyTeam": true, "inDock": true, "translates": true])
         notifyTeam = store.bool(forKey: "notifyTeam")
         muted = MutedCues.read(
             saved: store.stringArray(forKey: "mutedSounds"), teamSound: store.object(forKey: "teamSound") as? Bool)
@@ -185,6 +189,7 @@ final class AppModel {
             isOn: store.bool(forKey: "quiet"), from: store.object(forKey: "quietFrom") as? Int ?? standard.from,
             to: store.object(forKey: "quietTo") as? Int ?? standard.to)
         inDock = store.bool(forKey: "inDock")
+        translates = store.bool(forKey: "translates")
         look = store.string(forKey: "look").flatMap(Look.init) ?? .system
         let commits =
             store.data(forKey: "commits").flatMap { try? JSONDecoder().decode(CommitsChoice.self, from: $0) }
@@ -201,7 +206,8 @@ final class AppModel {
             team = TeamMonitor(follows: follows, source: demo)
             catalog = Catalog(source: demo)
             details = DetailsReader(source: demo)
-            commitsMonitor = CommitsMonitor(follows: follows, source: demo, outside: choice.outside)
+            commitsMonitor = CommitsMonitor(
+                follows: follows, source: demo, outside: choice.readsOutside, opened: choice.likeGitHub)
             commitsMonitor.start()
             team.onNews = { [weak self] in self?.announce($0) }
             team.start()
@@ -221,7 +227,8 @@ final class AppModel {
         details = DetailsReader(source: source)
         self.commits = commits
         commitsMonitor = CommitsMonitor(
-            follows: follows, source: source, isOn: commits.isShown || commits.inBar, outside: commits.outside)
+            follows: follows, source: source, isOn: commits.isShown || commits.inBar, outside: commits.readsOutside,
+            opened: commits.likeGitHub)
         team.onNews = { [weak self] in self?.announce($0) }
         notifier.onShow = { [weak self] cue in self?.singer.perform(cue) }
         monitor.onChange = { [weak self] change in self?.announce(change) }
@@ -311,6 +318,7 @@ final class AppModel {
         quiet = QuietHours()
         look = .system
         inDock = true
+        translates = true
         stepInBar = false
         barStyle = BarStyle(saved: nil)
         commits.reset()

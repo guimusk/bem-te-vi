@@ -42,8 +42,9 @@ More options, in any combination:
 | `-settings general` | With `-panel light` or `dark`, shows that section of the settings: `general`, `alerts`, `projects`, `commits`, `icon` or `account` |
 | `-tab reach`, `-search text`, `-expanded aurora/aurora-web` | With `-page projects`, what is open in it |
 | `-chart hours`, `-who me`, `-against week` | How the commits start: `climb` or `hours`; `all`, `me` or `team`; `yesterday`, `week` or `nothing` |
-| `-mates lia,joao`, `-in aurora/aurora-web`, `-outside YES` | The teammates to compare, the project that counts, and the ones outside the list |
+| `-mates lia,joao`, `-in aurora/aurora-web`, `-outside YES`, `-likeGitHub YES` | The teammates to compare, the project that counts, the ones outside the list, and counting like GitHub with `-who me` |
 | `-filter YES`, `-all YES` | With the filter open, and with the whole list of the team |
+| `-english YES` | With `-open a1`, that item is in English, to see it being translated |
 | `-snapshot file.png -wait 3` | With `-panel`, saves a picture of it after 3 seconds and quits |
 | `-icons file.png` | Draws the menu bar icon in its four styles and several situations |
 | `-listeners file.txt` | Lists the apps using the microphone, to check the silence in calls |

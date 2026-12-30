@@ -28,6 +28,32 @@ struct CommitsQuery: Encodable, Sendable {
         self.variables = variables
     }
 
+    private init(query: String, variables: [String: String]) {
+        self.query = query
+        self.variables = variables
+    }
+
+    /// The pull requests and issues the person opened, one search for each day. `after` goes on from where a day stopped.
+    static func opened(_ days: [Int: DateInterval], after: [Int: String] = [:]) -> CommitsQuery {
+        var variables: [String: String] = [:]
+        var fields: [String] = []
+        for (i, day) in days.sorted(by: { $0.key < $1.key }) {
+            let (since, until) = edges(of: day)
+            variables["q\(i)"] = "author:@me created:\(since)..\(until)"
+            if let cursor = after[i] { variables["c\(i)"] = cursor }
+            let next = after[i] == nil ? "" : ", after: $c\(i)"
+            fields.append("d\(i): search(type: ISSUE, first: 100, query: $q\(i)\(next)) { ...Found }")
+        }
+        let types = variables.keys.sorted().map { "$\($0): String!" }.joined(separator: ", ")
+        let item = "{ id createdAt repository { nameWithOwner } }"
+        let fragment = """
+            fragment Found on SearchResultItemConnection { pageInfo { hasNextPage endCursor } \
+            nodes { ... on PullRequest \(item) ... on Issue \(item) } }
+            """
+        return CommitsQuery(
+            query: "query(\(types)) { \(fields.joined(separator: " ")) } \(fragment)", variables: variables)
+    }
+
     static func tips(_ repos: [String]) -> CommitsQuery { CommitsQuery(repos, target: "oid") }
 
     static func histories(_ repos: [String], days: [DateInterval]) -> CommitsQuery {
@@ -58,7 +84,15 @@ struct CommitsQuery: Encodable, Sendable {
 }
 
 struct GraphAnswer: Decodable, Sendable {
-    struct Problem: Decodable, Sendable { let type: String? }
+    struct Problem: Decodable, Sendable {
+        let type: String?
+
+        /// The limit comes inside an answer that looks fine.
+        static func check(_ errors: [Problem]?, rate: RateInfo?, now: Date) throws {
+            guard errors?.contains(where: { $0.type == "RATE_LIMITED" }) == true else { return }
+            throw FetchError.rateLimited(until: rate?.reset ?? now.addingTimeInterval(60))
+        }
+    }
     struct Repo: Decodable, Sendable { let defaultBranchRef: Branch? }
     struct Branch: Decodable, Sendable { let target: Target? }
     struct User: Decodable, Sendable { let login: String }
@@ -72,9 +106,11 @@ struct GraphAnswer: Decodable, Sendable {
 
         /// Counts at the time it was written. If that was on another day, at the time it got to the branch.
         func commit(of repo: String, on day: DateInterval) -> Commit? {
-            guard let oid, let committedDate, (parents?.totalCount ?? 0) < 2, author?.isBot != true else { return nil }
+            guard let oid, let committedDate, author?.isBot != true else { return nil }
             let written = authoredDate.flatMap { day.start <= $0 && $0 < day.end ? $0 : nil }
-            return Commit(id: oid, repo: repo, who: author?.user?.login, date: written ?? committedDate)
+            return Commit(
+                id: oid, repo: repo, who: author?.user?.login, date: written ?? committedDate,
+                kind: (parents?.totalCount ?? 0) > 1 ? .merge : .commit)
         }
     }
     struct PageInfo: Decodable, Sendable { let hasNextPage: Bool, endCursor: String? }
@@ -105,9 +141,7 @@ struct GraphAnswer: Decodable, Sendable {
 
     /// The projects that answered, in the order they were asked.
     func repos(_ asked: [String], rate: RateInfo?, now: Date = .now) throws -> [(name: String, target: Target?)] {
-        if errors?.contains(where: { $0.type == "RATE_LIMITED" }) == true {
-            throw FetchError.rateLimited(until: rate?.reset ?? now.addingTimeInterval(60))
-        }
+        try Problem.check(errors, rate: rate, now: now)
         guard let data else { throw FetchError.badResponse }
         return asked.enumerated().compactMap { i, name in
             // Without a main branch, the project is empty: it was read, and has nothing.
@@ -116,12 +150,29 @@ struct GraphAnswer: Decodable, Sendable {
     }
 }
 
+/// What the person opened, by day.
+struct OpenedAnswer: Decodable, Sendable {
+    struct Repo: Decodable, Sendable { let nameWithOwner: String }
+    struct Item: Decodable, Sendable { let id: String?, createdAt: Date?, repository: Repo? }
+    struct Page: Decodable, Sendable { let pageInfo: GraphAnswer.PageInfo?, nodes: [Item?]? }
+
+    let data: [String: Page?]?, errors: [GraphAnswer.Problem]?
+
+    func pages(rate: RateInfo?, now: Date = .now) throws -> [Int: Page] {
+        try GraphAnswer.Problem.check(errors, rate: rate, now: now)
+        guard let data else { throw FetchError.badResponse }
+        var pages: [Int: Page] = [:]
+        for (key, page) in data { if let i = Int(key.dropFirst()), let page { pages[i] = page } }
+        return pages
+    }
+}
+
 extension GitHubClient: CommitsSource {
-    /// A day in one project goes up to a thousand commits.
+    /// A day goes up to a thousand commits in one project, and up to a thousand things opened.
     private static let pages = 10
 
     public func tips(_ repos: [String]) async throws -> Reply<[String: String]> {
-        let reply = try await ask(.tips(repos))
+        let reply: Reply<GraphAnswer> = try await ask(.tips(repos))
         let found = try reply.value?.repos(repos, rate: reply.rate) ?? []
         return Reply(
             value: Dictionary(found.map { ($0.name, $0.target?.oid ?? "") }, uniquingKeysWith: { a, _ in a }),
@@ -129,7 +180,7 @@ extension GitHubClient: CommitsSource {
     }
 
     public func histories(_ repos: [String], days: [DateInterval]) async throws -> Reply<[String: CommitHistory]> {
-        let reply = try await ask(.histories(repos, days: days))
+        let reply: Reply<GraphAnswer> = try await ask(.histories(repos, days: days))
         var rate = reply.rate
         var all: [String: CommitHistory] = [:]
         for (name, target) in try reply.value?.repos(repos, rate: rate) ?? [] {
@@ -143,7 +194,7 @@ extension GitHubClient: CommitsSource {
                     if current.pageInfo?.hasNextPage == true, let cursor = current.pageInfo?.endCursor,
                         read < Self.pages
                     {
-                        let more = try await ask(.next(name, day: day, after: cursor))
+                        let more: Reply<GraphAnswer> = try await ask(.next(name, day: day, after: cursor))
                         rate = more.rate ?? rate
                         page = try more.value?.repos([name], rate: rate).first?.target?.days[0]
                         read += 1
@@ -154,6 +205,29 @@ extension GitHubClient: CommitsSource {
             history.people = Set(authors.filter { !$0.isBot }.compactMap { $0.user?.login })
                 .union(history.commits.compactMap(\.who))
             all[name] = history
+        }
+        return Reply(value: all, rate: rate)
+    }
+
+    public func opened(by me: String, days: [DateInterval]) async throws -> Reply<[Commit]> {
+        var due = Dictionary(uniqueKeysWithValues: days.enumerated().map { ($0.offset, $0.element) })
+        var after: [Int: String] = [:]
+        var all: [Commit] = []
+        var rate: RateInfo?
+        for _ in 0..<Self.pages where !due.isEmpty {
+            let reply: Reply<OpenedAnswer> = try await ask(.opened(due, after: after))
+            rate = reply.rate ?? rate
+            let pages = try reply.value?.pages(rate: rate) ?? [:]
+            // A day left out of the answer would be counted as zero.
+            guard due.keys.allSatisfy({ pages[$0] != nil }) else { throw FetchError.badResponse }
+            for (i, page) in pages {
+                all += (page.nodes ?? []).compactMap { item in
+                    guard let id = item?.id, let date = item?.createdAt, let repo = item?.repository else { return nil }
+                    return Commit(id: id, repo: repo.nameWithOwner, who: me, date: date, kind: .opened)
+                }
+                after[i] = page.pageInfo?.hasNextPage == true ? page.pageInfo?.endCursor : nil
+                if after[i] == nil { due[i] = nil }
+            }
         }
         return Reply(value: all, rate: rate)
     }

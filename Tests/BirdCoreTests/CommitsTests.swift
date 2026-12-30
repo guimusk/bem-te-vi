@@ -101,6 +101,36 @@ private let follows = [Follow("aurora/web"), Follow("Aurora/api")]
         #expect(out.total == 6 && out.projects.last?.name == "Fora da lista" && out.projects.last?.count == 1)
     }
 
+    @Test func likeGitHubAddsMergesAndWhatWasOpened() {
+        var all = histories
+        all["aurora/web"]?.commits += [
+            Commit(id: "m", repo: "aurora/web", who: "eu", date: at(0, "13:00"), kind: .merge),
+            Commit(id: "n", repo: "aurora/web", who: "lia", date: at(0, "13:00"), kind: .merge),
+        ]
+        let opened = [
+            Commit(id: "p", repo: "aurora/web", who: "eu", date: at(0, "14:00"), kind: .opened),
+            Commit(id: "q", repo: "eu/outro", who: "eu", date: at(-1, "14:00"), kind: .opened),
+        ]
+        func board(_ who: CommitsChoice.Who, _ change: (inout CommitsChoice) -> Void = { _ in }) -> CommitsBoard {
+            var choice = CommitsChoice()
+            choice.who = who
+            choice.likeGitHub = true
+            change(&choice)
+            return CommitsBoard(
+                histories: all, opened: opened, choice: choice, me: "eu", follows: follows, now: now,
+                calendar: calendar)
+        }
+        // Two commits on the list, one outside it, a merge and a pull request.
+        let mine = board(.me)
+        #expect(mine.total == 5 && mine.past?.count == 3 && mine.words(1) == "1 contribuição")
+        #expect(mine.projects.map(\.name) == ["web", "api", "Fora da lista"])
+        #expect(mine.projects.map(\.count) == [4, 0, 1])
+        #expect(board(.me) { $0.pick("aurora/web", of: follows) }.total == 4)
+        // It is about the person: the total and the teammates stay as they were.
+        #expect(board(.all).total == 5 && board(.all).words(2) == "2 commits")
+        #expect(board(.team) { $0.setMate("lia", true) }.rows.map(\.minutes.count) == [2, 1])
+    }
+
     @Test func withoutKnowingWhoYouAreNothingIsYours() {
         var choice = CommitsChoice()
         choice.who = .me
@@ -191,6 +221,11 @@ private final class FakeCommits: CommitsSource, @unchecked Sendable {
         }
         return Reply(value: Dictionary(uniqueKeysWithValues: read), rate: rate)
     }
+    var openedNow: [Commit] = [], openedError: FetchError?
+    func opened(by me: String, days: [DateInterval]) async throws -> Reply<[Commit]> {
+        if let openedError { throw openedError }
+        return Reply(value: openedNow)
+    }
     func pushed(since date: Date) async throws -> [String] { found }
 }
 
@@ -262,6 +297,31 @@ private final class FakeCommits: CommitsSource, @unchecked Sendable {
         #expect(source.asked.count == 1 && source.tipReads == 0)
     }
 
+    @Test func whatWasOpenedIsReadOnlyWhenCounted() async {
+        var choice = CommitsChoice()
+        choice.who = .me
+        choice.likeGitHub = true
+        source.openedNow = [Commit(id: "p", repo: "aurora/web", who: "eu", date: now, kind: .opened)]
+        let m = monitor()
+        await poll(m)
+        #expect(m.opened == nil && m.isReady(at: now) && !m.isReady(at: now, for: choice))
+
+        // Without them the number would be wrong. The other choices don't depend on them.
+        source.openedError = .server(502)
+        m.set(isOn: true, outside: false, opened: true)
+        await poll(m)
+        #expect(m.missesOpened && m.isReady(at: now) && !m.isReady(at: now, for: choice))
+        source.openedError = nil
+        await poll(m)
+        #expect(m.opened?.count == 1 && !m.missesOpened && m.isReady(at: now, for: choice))
+        // What was read before stays.
+        source.openedError = .rateLimited(until: now.addingTimeInterval(600))
+        await poll(m)
+        #expect(m.opened?.count == 1 && m.missesOpened)
+        m.set(isOn: true, outside: false)
+        #expect(m.opened == nil && !m.missesOpened)
+    }
+
     @Test func manyProjectsGoInBatches() async {
         let many = (0..<14).map { Follow("aurora/p\($0)") }
         let m = CommitsMonitor(follows: many, source: source)
@@ -291,7 +351,7 @@ private final class FakeCommits: CommitsSource, @unchecked Sendable {
         #expect(query.variables["until0"] == "2026-03-11T02:59:59Z")
     }
 
-    @Test func leavesOutMergesAndBots() throws {
+    @Test func tellsMergesApartAndLeavesOutBots() throws {
         let answer = try read(
             """
             {"data":{"r0":{"defaultBranchRef":{"target":{"oid":"z","people":{"nodes":[{"author":{"name":"L","user":{"login":"lia"}}}]},
@@ -305,9 +365,30 @@ private final class FakeCommits: CommitsSource, @unchecked Sendable {
         let repos = try answer.repos(["aurora/web", "aurora/sumiu", "aurora/vazio"], rate: nil)
         #expect(repos.map(\.name) == ["aurora/web", "aurora/vazio"] && repos[1].target == nil)
         let commits = try #require(repos[0].target?.days[0]?.nodes).compactMap { $0?.commit(of: "aurora/web", on: day) }
-        #expect(commits.map(\.id) == ["a", "b"] && commits.map(\.who) == ["lia", nil])
+        #expect(commits.map(\.id) == ["a", "b", "c"] && commits.map(\.who) == ["lia", nil, "lia"])
+        #expect(commits.map(\.kind) == [.commit, .commit, .merge])
         // Written today counts when it was written; written before, when it arrived.
-        #expect(commits.map(\.date) == [at(0, "09:00"), at(0, "12:00")])
+        #expect(commits.prefix(2).map(\.date) == [at(0, "09:00"), at(0, "12:00")])
+    }
+
+    @Test func whatWasOpenedIsSearchedByDay() throws {
+        let query = CommitsQuery.opened([0: day, 2: day], after: [2: "abc"])
+        #expect(query.variables["q0"] == "author:@me created:2026-03-10T03:00:00Z..2026-03-11T02:59:59Z")
+        #expect(query.variables["c0"] == nil && query.variables["c2"] == "abc")
+        #expect(query.query.contains("d2: search(type: ISSUE, first: 100, query: $q2, after: $c2)"))
+
+        let json = """
+            {"data":{"d0":{"pageInfo":{"hasNextPage":true,"endCursor":"x"},"nodes":[{},
+            {"id":"p","createdAt":"2026-03-10T12:00:00Z","repository":{"nameWithOwner":"aurora/web"}}]},"d1":null}}
+            """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let pages = try decoder.decode(OpenedAnswer.self, from: Data(json.utf8)).pages(rate: nil)
+        #expect(pages.count == 1 && pages[0]?.nodes?.compactMap { $0?.id } == ["p"])
+        let limit = OpenedAnswer(data: nil, errors: [GraphAnswer.Problem(type: "RATE_LIMITED")])
+        #expect(throws: FetchError.rateLimited(until: now.addingTimeInterval(60))) {
+            try limit.pages(rate: nil, now: now)
+        }
     }
 
     @Test func theLimitComesInsideAnAnswerThatLooksFine() throws {

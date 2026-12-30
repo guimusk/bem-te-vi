@@ -145,6 +145,10 @@ extension DemoSource {
         var all = EventDetails()
         all.text =
             "Quem fecha a página e volta mais tarde encontra o carrinho como deixou.\n\n• Guarda os itens por 30 dias\n• Avisa se um preço mudou"
+        if UserDefaults.standard.bool(forKey: "english") {
+            all.text =
+                "Someone who closes the page and comes back later finds the cart as they left it.\n\n• Keeps the items for 30 days\n• Warns when a price has changed"
+        }
         if event.kind == .pullRequest {
             all.pull = .open
             all.into = "main"
@@ -180,7 +184,10 @@ extension DemoSource {
     func activity(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> {
         guard repo.hasSuffix("aurora-web") else { return Reply(value: []) }
         let old = [
-            event("a1", repo, "gabriel", .push, 1100, "Tela de pagamento nova"),
+            event(
+                "a1", repo, "gabriel", .push, 1100,
+                UserDefaults.standard.bool(forKey: "english")
+                    ? "feat(cart): keep the items when someone comes back (#48)" : "Tela de pagamento nova"),
             event("a2", repo, "davi", .branch, 4000, "Corrige link quebrado no guia"),
             event("a4", repo, "lia", .merge, 4900, "Total do carrinho com desconto"),
             event("a5", repo, "gabriel", .push, 6800, "Animação ao abrir o menu"),
@@ -221,7 +228,7 @@ extension DemoSource {
         ],
     ]
 
-    /// `-who me -against week -chart hours -mates lia,joao -in aurora/aurora-web -outside YES`
+    /// `-who me -against week -chart hours -mates lia,joao -in aurora/aurora-web -outside YES -likeGitHub YES`
     static func commits(_ store: UserDefaults) -> CommitsChoice {
         var choice = CommitsChoice()
         choice.who = store.string(forKey: "who").flatMap(CommitsChoice.Who.init) ?? .all
@@ -230,6 +237,7 @@ extension DemoSource {
         for name in (store.string(forKey: "mates") ?? "").split(separator: ",") { choice.setMate(String(name), true) }
         if let repo = store.string(forKey: "in") { choice.pick(repo, of: follows) }
         choice.setOutside(store.bool(forKey: "outside"))
+        choice.likeGitHub = store.bool(forKey: "likeGitHub")
         return choice
     }
 
@@ -261,6 +269,18 @@ extension DemoSource {
             }
         }
         return Reply(value: all)
+    }
+
+    func opened(by me: String, days: [DateInterval]) async throws -> Reply<[Commit]> {
+        // One for every other commit of the person, a little after it.
+        let repos = Self.follows.map(\.repo) + ["voce/receitas"]
+        let mine = try await histories(repos, days: days).value?.values.flatMap(\.commits).filter { $0.who == me }
+        let half = (mine ?? []).sorted { $0.id < $1.id }.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
+        return Reply(
+            value: half.map { commit in
+                let date = min(.now, commit.date.addingTimeInterval(240))
+                return Commit(id: "pr-\(commit.id)", repo: commit.repo, who: me, date: date, kind: .opened)
+            })
     }
 
     func pushed(since date: Date) async throws -> [String] { ["voce/receitas"] }

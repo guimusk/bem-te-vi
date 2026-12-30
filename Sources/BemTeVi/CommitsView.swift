@@ -17,14 +17,18 @@ struct CommitsSection: View {
             let board = model.board(now: time.date)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text("Commits de hoje").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                        .accessibilityAddTraits(.isHeader)
+                    Text("\(board.noun(2).capitalized) de hoje").font(.caption.weight(.medium)).foregroundStyle(
+                        .secondary
+                    )
+                    .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                     Button(board.filterName, systemImage: "line.3.horizontal.decrease") {
                         withAnimation(reduceMotion ? nil : Motion.change) { filtering.toggle() }
                     }
                     .buttonStyle(PillButton(weight: filtering ? .strong : .soft))
-                    .accessibilityLabel("Filtrar os commits: \(board.filterName)")
+                    .accessibilityLabel(
+                        "Filtrar \(board.choice.isLikeGitHub ? "as contribuições" : "os commits"): \(board.filterName)"
+                    )
                     .accessibilityValue(filtering ? "aberto" : "fechado")
                 }
                 .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 4)
@@ -33,7 +37,7 @@ struct CommitsSection: View {
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
                 }
                 CommitsBody(board: board, now: time.date)
-                if model.commitsMonitor.isReady(at: time.date) {
+                if model.commitsMonitor.isReady(at: time.date, for: board.choice) {
                     Button(action: openDetails) {
                         HStack {
                             Text(board.choice.who == .me ? "Por projeto" : "Por pessoa e por projeto")
@@ -64,7 +68,7 @@ struct CommitsPage: View {
                         VStack(alignment: .leading, spacing: 0) {
                             CommitsFilter().padding(.horizontal, 8).padding(.bottom, 10)
                             CommitsBody(board: board, now: time.date)
-                            if model.commitsMonitor.isReady(at: time.date) { parts(board) }
+                            if model.commitsMonitor.isReady(at: time.date, for: board.choice) { parts(board) }
                         }
                         .padding(.bottom, 12)
                         .measured { tall = $0 > FitHeight.panel }
@@ -80,10 +84,10 @@ struct CommitsPage: View {
         let before = board.choice.against == .nothing ? nil : board.pastShort
         if !board.people.isEmpty {
             SectionTitle("Por pessoa, até esta hora")
-            CommitsParts(parts: board.people, before: before)
+            CommitsParts(parts: board.people, before: before, words: board.words)
         }
         SectionTitle("Por projeto, até esta hora")
-        CommitsParts(parts: board.projects, before: before)
+        CommitsParts(parts: board.projects, before: before, words: board.words)
     }
 }
 
@@ -95,9 +99,10 @@ private struct CommitsBody: View {
     var body: some View {
         let monitor = model.commitsMonitor
         let counted = Set(board.projects.map(\.name))
-        let missing = monitor.missing.filter(counted.contains)
+        let missesOpened = board.choice.isLikeGitHub && monitor.missesOpened
+        let missing = monitor.missing.filter(counted.contains) + (missesOpened ? ["seus PRs e issues"] : [])
         VStack(alignment: .leading, spacing: 6) {
-            if monitor.isReady(at: now) {
+            if monitor.isReady(at: now, for: board.choice) {
                 CommitsChart(board: board)
                 if board.choice.who == .team, board.rows.count == 1 {
                     Text("Escolha no filtro com quem comparar.").font(.caption).foregroundStyle(.secondary)
@@ -109,14 +114,14 @@ private struct CommitsBody: View {
                     )
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
-            } else if monitor.missing.isEmpty, model.notice?.blind != true {
+            } else if monitor.missing.isEmpty, !missesOpened, model.notice?.blind != true {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Contando os commits…").foregroundStyle(.secondary)
+                    Text("Contando…").foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 10)
             } else {
-                Text("Não consegui contar os commits agora. Tento de novo sozinho.")
+                Text("Não consegui contar agora. Tento de novo sozinho.")
                     .font(.callout).foregroundStyle(.secondary).padding(.vertical, 8)
             }
         }
@@ -141,6 +146,13 @@ private struct CommitsFilter: View {
                 field("Colegas, até \(CommitsChoice.mateLimit)") { mates }
             } else {
                 field("Comparar com") { AgainstChoice() }
+            }
+            if model.commits.who == .me {
+                field("Contar") {
+                    CapsuleChoice(
+                        title: "Contar", choices: [false, true], selection: $model.commits.likeGitHub
+                    ) { $0 ? "Como no GitHub" : "Só commits" }
+                }
             }
             field("Projetos") { projects }
             field("Gráfico") {
@@ -254,7 +266,8 @@ extension CommitsBoard {
 extension AppModel {
     func board(now: Date) -> CommitsBoard {
         CommitsBoard(
-            histories: commitsMonitor.histories, choice: commits, me: commitsMonitor.me, follows: follows, now: now)
+            histories: commitsMonitor.histories, opened: commitsMonitor.opened ?? [], choice: commits,
+            me: commitsMonitor.me, follows: follows, now: now)
     }
 
     /// Who can be picked: the ones who have been committing and the ones picked before, even if they stopped.
@@ -298,6 +311,11 @@ struct CommitsSettings: View {
                 )
             }
             if model.commits.who != .team { SettingsRow("Comparar com") { AgainstChoice() } }
+            SettingsSwitch(
+                "Contar como no GitHub",
+                detail:
+                    "Vale para “Só eu”. Soma os seus merges e os PRs e issues que você abriu, em todos os seus projetos, como no seu perfil.",
+                isOn: $model.commits.likeGitHub)
         }
         SettingsGroup("Colegas na comparação", note: mateNote) {
             let names = model.mateChoices

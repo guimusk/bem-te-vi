@@ -28,17 +28,19 @@ struct EventDetailsView: View {
     @ViewBuilder private func ready(_ details: EventDetails) -> some View {
         FactLine(facts(details))
         if let text = details.text {
-            Text(verbatim: text).lineLimit(8).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: model.words(text, in: event.id)).lineLimit(8).textSelection(.enabled).fixedSize(
+                horizontal: false, vertical: true)
         }
         let commits = details.commits.filter { $0.title != event.title }
         // A single commit is already named by the row, unless its title couldn't be read.
-        if details.commitCount > 1 || event.title == nil, !commits.isEmpty {
+        let listed = (details.commitCount > 1 || event.title == nil) && !commits.isEmpty
+        if listed {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(commits.prefix(4).enumerated()), id: \.offset) { _, commit in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: "smallcircle.filled.circle").foregroundStyle(.tertiary)
                             .accessibilityHidden(true)
-                        Text(verbatim: commit.title).lineLimit(1)
+                        Text(verbatim: model.words(commit.title, in: event.id)).lineLimit(1)
                         Spacer(minLength: 4)
                         if let who = commit.who, who != event.who {
                             Text(verbatim: who).foregroundStyle(.secondary).lineLimit(1)
@@ -50,6 +52,9 @@ struct EventDetailsView: View {
                 more(details.commitCount - named - 4, "commit", "commits")
             }
         }
+        TranslationNote(
+            id: event.id,
+            texts: [event.title, details.text].compactMap { $0 } + (listed ? commits.prefix(4).map(\.title) : []))
         if !details.files.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(details.files.prefix(5), id: \.name) { file in
@@ -65,6 +70,7 @@ struct EventDetailsView: View {
         if details.fileCount > 0 {
             HStack(spacing: 6) {
                 Text(verbatim: summary(details)).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
                 ChangeCount(added: details.added, removed: details.removed)
             }
         }
@@ -91,13 +97,16 @@ struct EventDetailsView: View {
 
 /// What is behind a run: what it runs for and each of its jobs.
 struct RunDetailsView: View {
+    @Environment(AppModel.self) private var model
     let run: Run, progress: RunProgress?
     private static let limit = 10
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let title = run.title, title != run.branch {
-                Text(verbatim: title).lineLimit(3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: model.words(title, in: run.id)).lineLimit(3).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                TranslationNote(id: run.id, texts: [title])
             }
             FactLine([run.who, run.cause, Words.moment(run.startedAt, now: .now)].compactMap { $0 })
             let jobs = progress?.jobs ?? []
@@ -197,17 +206,32 @@ private struct FactLine: View {
     }
 }
 
-/// Lines added and removed. The signs tell them apart without the colors.
+/// Lines added and removed. The numbers wear the color of the text, to be read over any wallpaper behind the
+/// panel; the color stays in the little squares, which show at a glance how much of each there was.
 private struct ChangeCount: View {
     let added: Int, removed: Int
+
     var body: some View {
-        HStack(spacing: 5) {
-            Text(verbatim: "+\(added)").foregroundStyle(.green)
-            Text(verbatim: "−\(removed)").foregroundStyle(.red)
+        HStack(spacing: 6) {
+            Text(verbatim: "+\(added)")
+            Text(verbatim: "−\(removed)")
+            HStack(spacing: 1.5) {
+                ForEach(Array(ChangeSquares.of(added: added, removed: removed).enumerated()), id: \.offset) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(color($0.element)).frame(width: 6, height: 8)
+                }
+            }
         }
-        .monospacedDigit().fixedSize()
+        .fontWeight(.medium).monospacedDigit().fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(added) linhas a mais, \(removed) a menos")
+    }
+
+    private func color(_ square: ChangeSquares.Square) -> Color {
+        switch square {
+        case .added: Theme.adaptive(dark: 0x4ADE80, light: 0x15803D)
+        case .removed: Theme.adaptive(dark: 0xF87171, light: 0xB91C1C)
+        case .empty: Theme.paper.opacity(0.22)
+        }
     }
 }
 
