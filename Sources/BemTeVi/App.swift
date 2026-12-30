@@ -112,6 +112,7 @@ final class AppModel {
     let details: DetailsReader
     let commitsMonitor: CommitsMonitor
     let singer = Singer()
+    let translator = Translator()
 
     /// The projects on the list, and what to show and announce about each.
     private(set) var follows: [Follow]
@@ -137,6 +138,8 @@ final class AppModel {
             store.set(quiet.to, forKey: "quietTo")
         }
     }
+    /// Translates what is in English when an item is opened.
+    var translates: Bool { didSet { store.set(translates, forKey: "translates") } }
     /// Shows the app in the Dock too. The menu bar icon is always there.
     var inDock: Bool { didSet { store.set(inDock, forKey: "inDock") } }
     var look: Look {
@@ -170,7 +173,7 @@ final class AppModel {
     private(set) var ended: [Run] = []
 
     init() {
-        store.register(defaults: ["notifyStart": true, "notifyTeam": true, "inDock": true])
+        store.register(defaults: ["notifyStart": true, "notifyTeam": true, "inDock": true, "translates": true])
         notifyTeam = store.bool(forKey: "notifyTeam")
         muted = MutedCues.read(
             saved: store.stringArray(forKey: "mutedSounds"), teamSound: store.object(forKey: "teamSound") as? Bool)
@@ -186,6 +189,7 @@ final class AppModel {
             isOn: store.bool(forKey: "quiet"), from: store.object(forKey: "quietFrom") as? Int ?? standard.from,
             to: store.object(forKey: "quietTo") as? Int ?? standard.to)
         inDock = store.bool(forKey: "inDock")
+        translates = store.bool(forKey: "translates")
         look = store.string(forKey: "look").flatMap(Look.init) ?? .system
         let commits =
             store.data(forKey: "commits").flatMap { try? JSONDecoder().decode(CommitsChoice.self, from: $0) }
@@ -314,6 +318,7 @@ final class AppModel {
         quiet = QuietHours()
         look = .system
         inDock = true
+        translates = true
         stepInBar = false
         barStyle = BarStyle(saved: nil)
         commits.reset()

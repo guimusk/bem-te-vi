@@ -194,6 +194,12 @@ private struct GeneralSettings: View {
                 CapsuleChoice(title: "Tema", choices: Look.allCases, selection: $model.look, label: \.title)
             }
         }
+        SettingsGroup("Idioma") {
+            SettingsSwitch(
+                "Traduzir para o português",
+                detail: "Quando você abre um item em inglês. Quem traduz é o próprio Mac: o texto não sai dele.",
+                isOn: $model.translates)
+        }
         SettingsGroup("Dock") {
             SettingsSwitch(
                 "Mostrar no Dock",
@@ -209,7 +215,7 @@ private struct GeneralSettings: View {
         SettingsGroup("Recomeçar") {
             SettingsRow(
                 "Restaurar os ajustes",
-                detail: "Tema, avisos, gráfico e ícone voltam ao padrão. Seus projetos não mudam."
+                detail: "Tema, tradução, avisos, gráfico e ícone voltam ao padrão. Seus projetos não mudam."
             ) {
                 Button("Restaurar…") { asking = true }
             }
@@ -219,7 +225,7 @@ private struct GeneralSettings: View {
             Button("Cancelar", role: .cancel) {}
         } message: {
             Text(
-                "Tema, avisos, silêncio, gráfico e ícone voltam ao padrão. Ficam os projetos, o que você escolheu em cada um e os colegas da comparação."
+                "Tema, tradução, avisos, silêncio, gráfico e ícone voltam ao padrão. Ficam os projetos, o que você escolheu em cada um e os colegas da comparação."
             )
         }
     }

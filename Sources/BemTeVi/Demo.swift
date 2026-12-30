@@ -145,6 +145,10 @@ extension DemoSource {
         var all = EventDetails()
         all.text =
             "Quem fecha a página e volta mais tarde encontra o carrinho como deixou.\n\n• Guarda os itens por 30 dias\n• Avisa se um preço mudou"
+        if UserDefaults.standard.bool(forKey: "english") {
+            all.text =
+                "Someone who closes the page and comes back later finds the cart as they left it.\n\n• Keeps the items for 30 days\n• Warns when a price has changed"
+        }
         if event.kind == .pullRequest {
             all.pull = .open
             all.into = "main"
@@ -180,7 +184,10 @@ extension DemoSource {
     func activity(repo: String, etag: String?) async throws -> Reply<[TeamEvent]> {
         guard repo.hasSuffix("aurora-web") else { return Reply(value: []) }
         let old = [
-            event("a1", repo, "gabriel", .push, 1100, "Tela de pagamento nova"),
+            event(
+                "a1", repo, "gabriel", .push, 1100,
+                UserDefaults.standard.bool(forKey: "english")
+                    ? "feat(cart): keep the items when someone comes back (#48)" : "Tela de pagamento nova"),
             event("a2", repo, "davi", .branch, 4000, "Corrige link quebrado no guia"),
             event("a4", repo, "lia", .merge, 4900, "Total do carrinho com desconto"),
             event("a5", repo, "gabriel", .push, 6800, "Animação ao abrir o menu"),

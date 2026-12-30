@@ -50,6 +50,9 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
 - The panel lists the latest four, with the title of the commit or pull request.
 - Pushing a branch and opening its pull request count as one thing, and bots are left out.
 - Your own pushes are silent, unless you ask for them.
+- Written in English? Open the item and it is translated into Portuguese, with a note saying so and a way back
+  to the original. macOS does it on the Mac itself; if it needs to download the language first, it asks. Turn it
+  off in **Ajustes** (Settings).
 
 **Your choice of projects**
 - **Projetos** (Projects) lists every repository your account can read, the most recent first. Search,
@@ -168,6 +171,7 @@ bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or use
 - **It lists your repositories only when you open Projetos**, to let you pick. That list is held in
   memory and never saved.
 - **It reads the details of a commit or pull request only when you open one.** They are held in memory too.
+- **Translations are made by macOS on this Mac.** The text goes nowhere else.
 - **It keeps almost nothing.** The projects you follow, the teammates you compare with and your settings
   stay in the app's preferences on this Mac. What the team did is held in memory and gone when you quit.
 - **It isn't for watching people.** There are no rankings, goals, history or "last seen". One page

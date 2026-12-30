@@ -311,7 +311,8 @@ private struct TeamSection: View {
                     TimelineView(.periodic(from: .now, by: 30)) { Text(Words.ago(event.date, now: $0.date)) }
                         .font(.callout).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                 }
-                Text(event.title ?? event.branch).font(.callout).lineLimit(open.wrappedValue ? 4 : 1)
+                Text(title(of: event, open: open.wrappedValue)).font(.callout)
+                    .lineLimit(open.wrappedValue ? 4 : 1)
                 Text(event.shortRepo).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             } details: {
                 EventDetailsView(event: event)
@@ -319,6 +320,12 @@ private struct TeamSection: View {
             .id(event.id)
             .transition(.blurReplace)
         }
+    }
+
+    /// Only an open item says that it was translated, so a closed one keeps its own words.
+    private func title(of event: TeamEvent, open: Bool) -> String {
+        guard let title = event.title else { return event.branch }
+        return open ? model.words(title, in: event.id) : title
     }
 
     private func clip(_ event: TeamEvent, onlyLink: Bool) -> String {

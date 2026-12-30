@@ -91,6 +91,27 @@ public final class DetailsReader {
     }
 }
 
+/// A change drawn in five squares: small ones leave some empty, big ones are split by how much was added and
+/// removed.
+public enum ChangeSquares {
+    public enum Square: Sendable, Equatable { case added, removed, empty }
+    static let count = 5
+
+    public static func of(added: Int, removed: Int) -> [Square] {
+        let added = max(0, added)
+        let removed = max(0, removed)
+        let total = added + removed
+        guard total > 0 else { return Array(repeating: .empty, count: count) }
+        let filled = min(count, total)
+        var green = Int((Double(filled) * Double(added) / Double(total)).rounded())
+        // A few lines among many still show up.
+        if added > 0 { green = max(1, green) }
+        if removed > 0 { green = min(filled - 1, green) }
+        return Array(repeating: .added, count: green) + Array(repeating: .removed, count: filled - green)
+            + Array(repeating: .empty, count: count - filled)
+    }
+}
+
 // MARK: - GitHub's answers
 
 struct ChangedFile: Decodable, Sendable {
