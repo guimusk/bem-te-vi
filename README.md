@@ -83,8 +83,9 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
 
 - The bird moves in a different way for each one. In **Ajustes** (Settings) you can listen to them and turn
   off the ones you don't want.
-- Quiet while an app is using the microphone, probably in a call, and while Focus is on. You can also
-  pick quiet hours: notifications still show up, without any sound.
+- Quiet while an app is using the microphone, probably in a call. You can also pick quiet hours:
+  notifications still show up, without any sound. Focus hides the notification, but not the sound: macOS
+  doesn't tell the app when it is on.
 - Never two at once: the most important goes first, and a failure is the most important of all. The same
   person and branch is heard once every 5 minutes, and sounds that matter the same stay at least 20 seconds
   apart. In between, the bird moves without a sound.
@@ -162,8 +163,7 @@ open dist/Bem-te-vi.app
 ```
 
 Click the bird, choose **Escolher projetos** (Choose projects) and check the ones you want to follow.
-macOS asks once whether Bem-te-vi may show notifications: that is also how it
-plays the song while respecting Focus.
+macOS asks once whether Bem-te-vi may show notifications.
 
 To keep it, move `dist/Bem-te-vi.app` to Applications and turn on **Abrir junto com o Mac** (Open
 with the Mac) in **Ajustes** (Settings).

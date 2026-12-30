@@ -279,9 +279,7 @@ private struct AlertSettings: View {
         }
         SettingsGroup(
             "Silêncio",
-            note: model.notifier.blocked
-                ? "Em chamadas ele já fica mudo. Com os avisos liberados, o Foco também vale."
-                : "Em chamadas e com o Foco ligado, ele já fica mudo."
+            note: "Em chamadas ele já fica mudo. O Foco do Mac esconde o aviso, mas não o som."
         ) {
             SettingsSwitch(
                 "Sem som em um horário", detail: "Os avisos continuam aparecendo, só que mudos.",

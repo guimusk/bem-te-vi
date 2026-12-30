@@ -15,6 +15,14 @@ private let start = Date(timeIntervalSince1970: 1_800_000_000)
         rules.ask(cue, works: works, now: start.addingTimeInterval(after), soundOn: on, inCall: call)
     }
 
+    /// Six moments, six recordings: none missing and none standing in for another.
+    @Test func eachMomentHasASoundOfItsOwn() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let sounds = try Cue.allCases.map { try Data(contentsOf: root.appending(path: "Resources/\($0.file)")) }
+        #expect(sounds.count == 6 && Set(sounds).count == sounds.count)
+    }
+
     @Test func sameWorkIsHeardOnceInFiveMinutes() {
         var rules = SoundRules()
         // Reads every minute, as in real use.

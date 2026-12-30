@@ -7,6 +7,9 @@ public enum Cue: String, CaseIterable, Comparable, Sendable {
     public static func < (a: Cue, b: Cue) -> Bool { a.rank < b.rank }
     private var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
     static let team: Set<Cue> = [.commit, .pull, .merge]
+
+    /// In the app's Resources. `tools/song.py` and `tools/sounds.py` make them.
+    public var file: String { self == .commit ? "bem-te-vi.caf" : "\(rawValue).caf" }
 }
 
 extension TeamEvent {

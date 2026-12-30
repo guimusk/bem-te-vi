@@ -390,21 +390,14 @@ private struct ProgressRing: View {
     private let line = StrokeStyle(lineWidth: 2.2, lineCap: .round)
 
     var body: some View {
-        ZStack {
-            Circle().stroke(style: line).opacity(0.25)
-            Circle().trim(from: done, to: next).stroke(style: line)
-                .phaseAnimator(breathes ? [0.2, 0.7] : [0.5]) {
-                    $0.opacity($1)
-                } animation: { _ in
-                    .easeInOut(duration: 0.9)
-                }
-            Circle().trim(from: 0, to: done).stroke(style: line)
-        }
-        .rotationEffect(.degrees(-90))
-        .animation(breathes ? .smooth(duration: 0.4) : nil, value: done)
-        .foregroundStyle(.blue)
-        .frame(width: 12, height: 12)
-        .accessibilityHidden(true)
+        Circle().stroke(style: line).opacity(0.25)
+            // Over the circle, not beside it: a view of AppKit has a baseline of its own and would leave the title's line.
+            .overlay { BreathingArc(from: done, to: next, line: line.lineWidth, breathes: breathes) }
+            .overlay { Circle().trim(from: 0, to: done).stroke(style: line).rotationEffect(.degrees(-90)) }
+            .animation(breathes ? .smooth(duration: 0.4) : nil, value: done)
+            .foregroundStyle(.blue)
+            .frame(width: 12, height: 12)
+            .accessibilityHidden(true)
     }
 }
 

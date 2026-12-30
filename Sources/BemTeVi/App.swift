@@ -251,7 +251,6 @@ final class AppModel {
             follows: follows, source: source, isOn: commits.isShown || commits.inBar, outside: commits.readsOutside,
             opened: commits.likeGitHub)
         team.onNews = { [weak self] in self?.announce($0) }
-        notifier.onShow = { [weak self] cue in self?.singer.perform(cue) }
         monitor.onChange = { [weak self] change in self?.announce(change) }
         // Without this, macOS delays the requests of a windowless app by several minutes. The Mac can still sleep.
         activity = ProcessInfo.processInfo.beginActivity(
@@ -327,7 +326,12 @@ final class AppModel {
     }
 
     /// The same way a real one goes, so what the person sees and hears is what they will get.
-    func testAlert() { Task { await notifier.sendTest(sound: isHeard(.commit)) } }
+    func testAlert() {
+        Task {
+            await notifier.sendTest()
+            singer.perform(.commit, withSound: isHeard(.commit) && (notifier.blocked || notifier.allowsSound))
+        }
+    }
 
     private func isHeard(_ cue: Cue) -> Bool { !muted.contains(cue) && !quiet.covers(.now) }
 
@@ -356,7 +360,7 @@ final class AppModel {
     private func announce(_ news: [TeamEvent]) {
         log.notice("team news: \(news.count)")
         guard notifyTeam, let cue = news.map(\.cue).max() else { return }
-        tell(cue, works: Set(news.map(\.work))) { [notifier] in await notifier.send(news, cue: cue, sound: $0) }
+        tell(cue, works: Set(news.map(\.work))) { [notifier] in await notifier.send(news) }
     }
 
     private func announce(_ change: Change) {
@@ -375,14 +379,14 @@ final class AppModel {
     private func tell(_ run: Run) {
         guard let cue = run.cue else {
             // Neither good nor bad news: only the words.
-            Task { [notifier] in await notifier.send(run, sound: false) }
+            Task { [notifier] in await notifier.send(run) }
             return
         }
-        tell(cue) { [notifier] in await notifier.send(run, sound: $0) }
+        tell(cue) { [notifier] in await notifier.send(run) }
     }
 
     /// Notifies and moves the bird, with or without the sound. `send` answers whether macOS took the notification.
-    private func tell(_ cue: Cue, works: Set<String> = [], send: @escaping (Bool) async -> Bool) {
+    private func tell(_ cue: Cue, works: Set<String> = [], send: @escaping () async -> Bool) {
         Task {
             // Notifications may have been allowed or blocked in System Settings since last time.
             await notifier.check()
@@ -392,11 +396,9 @@ final class AppModel {
                 // The one before it, less important, gets to finish.
                 if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             }
-            guard notifier.ready, await send(sound) else { return singer.perform(cue, withSound: sound) }
-            // The movement starts with the sound, when macOS says it showed it (`onShow`).
-            // If it doesn't, the movement starts here.
-            try? await Task.sleep(for: .milliseconds(250))
-            singer.perform(cue)
+            // Without the notification, the bird is all there is to see and hear.
+            if notifier.ready, await send() { sound = sound && notifier.allowsSound }
+            singer.perform(cue, withSound: sound)
         }
     }
 
