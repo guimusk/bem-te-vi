@@ -38,19 +38,21 @@ struct PillButton: ButtonStyle {
     }
     static let height = 26.0
     var weight = Weight.soft
+    /// Its name goes to the tooltip and to VoiceOver, so say it there.
+    var onlyIcon = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Pill(weight: weight, label: configuration.label, down: configuration.isPressed)
+        Pill(weight: weight, onlyIcon: onlyIcon, label: configuration.label, down: configuration.isPressed)
     }
 
     private struct Pill<Content: View>: View {
         @Environment(\.isEnabled) private var isEnabled
-        let weight: Weight, label: Content, down: Bool
+        let weight: Weight, onlyIcon: Bool, label: Content, down: Bool
         @State private var hovering = false
 
         var body: some View {
             label
-                .labelStyle(PillLabel())
+                .labelStyle(PillLabel(onlyIcon: onlyIcon))
                 .font(.system(size: 12, weight: .medium)).lineLimit(1)
                 .foregroundStyle(
                     weight == .strong ? Theme.ink : Theme.paper.opacity(weight == .quiet && !lit ? 0.7 : 1)
@@ -77,10 +79,12 @@ struct PillButton: ButtonStyle {
 
 /// A symbol and its text, closer together than macOS puts them.
 private struct PillLabel: LabelStyle {
+    let onlyIcon: Bool
+
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 5) {
             configuration.icon
-            configuration.title
+            if !onlyIcon { configuration.title }
         }
     }
 }

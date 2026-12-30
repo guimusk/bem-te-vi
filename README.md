@@ -104,6 +104,14 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
 - **Ver mais** (See more) opens up to the last 60 things the team did, not only the latest four, to filter by
   person.
 
+**Análises (Analytics)**
+- A window of its own, opened from the panel or the Dock, with your numbers or the whole team's together, in one
+  project or in all of them.
+- The year in a heat map, by month and, for the day you pick, by project. Yours come from your GitHub profile.
+- The hours and weekdays when the work happens, and which projects and kinds of work it goes to.
+- GitHub Actions: how many runs passed, how long they take and where they fail.
+- Pull requests: how many were opened and merged, and how long the merge takes.
+
 **GitHub Actions**
 - What is running and queued, with the current step, how many are done, the time and the machine.
 - The last runs that finished, with the result and how long they took.
@@ -172,10 +180,14 @@ bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or use
 - **It lists your repositories only when you open Projetos**, to let you pick. That list is held in
   memory and never saved.
 - **It reads the details of a commit or pull request only when you open one.** They are held in memory too.
+- **It reads older work only while Análises is open**, and only as far back as you look. Of each commit, run and pull
+  request it keeps the project, the time, the kind or result and whether it was yours, never whose it was. It is held
+  in memory and gone when you quit.
 - **Translations are made by macOS on this Mac.** The text goes nowhere else.
 - **It keeps almost nothing.** The projects you follow, the teammates you compare with and your settings
   stay in the app's preferences on this Mac. What the team did is held in memory and gone when you quit.
-- **It isn't for watching people.** There are no rankings, goals, history or "last seen". One page
+- **It isn't for watching people.** There are no rankings, goals or "last seen", and no history of anyone but
+  you: in Análises, the team is always everyone together. One page
   counts each person's commits until this hour, in alphabetical order, beside yesterday or last week. The chart
   only puts teammates side by side when you pick them. All of it is what GitHub already shows you.
 
@@ -197,6 +209,9 @@ See [SECURITY.md](SECURITY.md) for what we care about most.
 - Counting like GitHub leaves out the reviews you sent and the repositories you created, and doesn't skip forks. So
   the number may be a little different from your profile's.
 - A commit whose e-mail isn't linked to a GitHub account counts in the total, but under no one's name.
+- In Análises, the first look at many projects takes a while, up to a few minutes for a whole year: GitHub gives a
+  hundred commits at a time. After that, only what is new is read. It stops when a fifth of the limit is left.
+- The runs in Análises are the ones of GitHub Actions, without Woodpecker's, and the time of a run includes its wait.
 - News more than 10 minutes old, after the Mac sleeps for example, joins the list without a song.
 - Woodpecker is read on the last commits of the branches pushed most recently, and only when it writes them
   under its usual name, `ci/woodpecker`.
@@ -243,6 +258,9 @@ Sources/BirdCore/        What the app knows, without any interface
   Commits.swift          Today's commits: what to show of them, and the numbers of the chart
   CommitsMonitor.swift   Follows the commits that reach the main branches
   GraphQL.swift          The questions about commits, many projects in one request
+  Analytics.swift        The numbers of each view of the analytics
+  AnalyticsQueries.swift What the analytics ask GitHub, and what the answers mean
+  AnalyticsReader.swift  Reads the older work, a piece at a time
   Follow.swift           The projects on the list, and what the person wants from each
   Catalog.swift          The projects within reach, to pick from
   Monitor.swift          Follows GitHub Actions and Woodpecker
@@ -260,6 +278,9 @@ Sources/BemTeVi/         The app
   PanelView.swift        The panel
   CommitsView.swift      Today's commits in the panel, their page, filter and settings
   CommitsChart.swift     The two charts, drawn by hand
+  AnalyticsWindow.swift  The window of the analytics
+  AnalyticsView.swift    Its six views
+  AnalyticsCharts.swift  Their heat maps, columns and bars, drawn by hand
   DetailsView.swift      What an open item shows
   Buttons.swift          The app's buttons, choices and switches, and how things move
   ScrollBar.swift        The app's thin scroll bar, the same with a mouse or a trackpad

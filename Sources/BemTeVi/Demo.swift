@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Made-up situations to see the interface without depending on real CI. CONTRIBUTING.md lists the scenes:
 /// `open -n "dist/Bem-te-vi (debug).app" --args -demo running`
-struct DemoSource: RunsSource, TeamSource, CatalogSource, DetailsSource, CommitsSource {
+struct DemoSource: RunsSource, TeamSource, CatalogSource, DetailsSource, CommitsSource, AnalyticsSource {
     static var follows: [Follow] {
         var docs = Follow("aurora/aurora-docs")
         docs[.commits] = .shown
@@ -96,6 +96,12 @@ struct DemoSource: RunsSource, TeamSource, CatalogSource, DetailsSource, Commits
                 completedAt: status == "completed" ? .now : nil, step: step)
         }
         let live = id == 3 && scene == "running"
+        if id > 100 {
+            // One of the made-up failures of the analytics.
+            let names = ["Testes do login", "Testes do login", "Tipos", "Testes do carrinho", "Build"]
+            let failure = Job(name: "check", status: "completed", conclusion: "failure", step: names[Int(id % 5)])
+            return Reply(value: RunProgress(machines: [], jobs: [failure]))
+        }
         let failed = id == 4 || id == 1 && scene == "failed"
         let jobs =
             id == 5
@@ -286,6 +292,114 @@ extension DemoSource {
     func pushed(since date: Date) async throws -> [String] { ["voce/receitas"] }
 }
 
+/// A made-up year, always the same for the same day.
+extension DemoSource {
+    /// `-analytics year|rhythm|projects|runs|pulls|today -team YES -period 30|91|364 -in aurora/aurora-web`
+    static func analytics(_ store: UserDefaults, _ tab: AnalyticsChoice.Tab) -> AnalyticsChoice {
+        var choice = AnalyticsChoice()
+        choice.tab = tab
+        choice.scope = Scope(who: store.bool(forKey: "team") ? .everyone : .me, repo: store.string(forKey: "in"))
+        choice.period = Period(rawValue: store.integer(forKey: "period")) ?? .month
+        return choice
+    }
+
+    /// From 0 to 1.
+    private func chance(_ day: Int, _ purpose: Int) -> Double {
+        let it = sin(Double(day) * 127.1 + Double(purpose) * 311.7) * 43758.5453
+        return it - it.rounded(.down)
+    }
+
+    /// What everybody did in a project on a day.
+    private func work(_ repo: String, on day: Date) -> [Effort] {
+        guard day <= .now, let place = Self.follows.firstIndex(where: { $0.repo == repo }) else { return [] }
+        let n = Int(day.timeIntervalSinceReferenceDate / 86400)
+        let isWeekend = Calendar.current.isDateInWeekend(day)
+        // Holidays now and then, and days when everything lands at once.
+        guard chance(n / 9, 3) > 0.06, chance(n, 1) > (isWeekend ? 0.6 : 0.05) else { return [] }
+        let pace = (isWeekend ? 0.25 : 1) * (1 + 0.4 * sin(Double(n) / 23)) * (chance(n, 4) > 0.94 ? 2 : 1)
+        let count = Int(pace * [14, 9, 4][place % 3] * (0.4 + 1.2 * chance(n, 5 + place)))
+        let titles = ["feat: a", "feat: a", "feat: a", "fix: b", "fix: b", "chore: c", "docs: d", "e"]
+        return (0..<count).compactMap { i in
+            let spread = (chance(n, 30 + i) + chance(n, 60 + i) + chance(n, 90 + i)) / 3
+            let date = day.addingTimeInterval((4 + 21 * spread) * 3600)
+            guard date <= .now, Calendar.current.isDate(date, inSameDayAs: day) else { return nil }
+            return Effort(
+                id: "\(place)-\(n)-\(i)", repo: repo, date: date, isMine: chance(n, 120 + i) < 0.4,
+                kind: Effort.Kind(title: titles[Int(chance(n, 150 + i) * 7.99)]))
+        }
+    }
+
+    private func days(_ from: Date, _ to: Date) -> [Date] {
+        let calendar = Calendar.current
+        return (0...1000).lazy.compactMap {
+            calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: from))
+        }
+        .prefix { $0 < to && $0 <= .now }.map(\.self)
+    }
+
+    /// The scenes without an answer, and "reading", which never ends.
+    private func hold() async throws {
+        switch scene {
+        case "offline": throw FetchError.offline
+        case "limit": throw FetchError.rateLimited(until: .now.addingTimeInterval(1500))
+        case "reading": try? await Task.sleep(for: .seconds(3600))
+        default: break
+        }
+    }
+
+    func profile(from: Date, before: Date, to: Date) async throws -> Reply<ProfileYear> {
+        try await hold()
+        var counts: [String: Int] = [:]
+        for day in days(from, to) {
+            let mine = Self.follows.flatMap { work($0.repo, on: day) }.count(where: \.isMine)
+            let name = day.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+            counts[name] = mine + mine / 3
+        }
+        return Reply(value: ProfileYear(counts: counts, before: counts.values.reduce(0, +) * 4 / 5))
+    }
+
+    func efforts(_ asks: [EffortAsk], me: String) async throws -> Reply<[EffortAsk: EffortPage]> {
+        try await hold()
+        let read = asks.filter { scene != "partial" || !$0.repo.hasSuffix("docs") }
+        return Reply(
+            value: Dictionary(
+                uniqueKeysWithValues: read.map { ask in
+                    let all = days(ask.days.start, ask.days.end).flatMap { work(ask.repo, on: $0) }
+                    return (ask, EffortPage(efforts: all, older: ask.days.start.addingTimeInterval(-86400)))
+                }))
+    }
+
+    func pullFacts(_ asks: [PullAsk], me: String) async throws -> Reply<[PullAsk: PullPage]> {
+        try await hold()
+        let since = Date.now.addingTimeInterval(-370 * 86400)
+        return Reply(
+            value: Dictionary(
+                uniqueKeysWithValues: asks.map { ask in
+                    let pulls = days(since, .now).flatMap { work(ask.repo, on: $0) }.enumerated()
+                        .filter { $0.offset % 6 == 0 }.map { i, it in
+                            let opened = it.day.addingTimeInterval(Double(it.hour) * 3600)
+                            let merged = opened.addingTimeInterval(pow(chance(i, 7), 3) * 90 * 3600 + 600)
+                            return PullFact(
+                                id: it.id, repo: ask.repo, opened: opened, merged: merged < .now ? merged : nil,
+                                isMine: it.isMine)
+                        }
+                    return (ask, PullPage(pulls: pulls))
+                }))
+    }
+
+    func runFacts(repo: String, from: Date, to: Date, me: String) async throws -> Reply<RunFactsPage> {
+        try await hold()
+        let facts = days(from, to).flatMap { work(repo, on: $0) }.enumerated().filter { $0.offset % 2 == 0 }.map {
+            i, it in
+            RunFact(
+                id: Int64(it.id.filter(\.isNumber)) ?? 0, repo: repo,
+                started: it.day.addingTimeInterval(Double(it.hour) * 3600), seconds: 150 + 160 * chance(i, 8),
+                outcome: chance(i, 9) < 0.12 ? .failure : .success, isMine: it.isMine)
+        }
+        return Reply(value: RunFactsPage(facts: facts))
+    }
+}
+
 /// `-panel bar` clicks the icon; `-panel light` and `-panel dark` show the panel in a loose window, to take pictures.
 @MainActor enum DemoPanel {
     private static var window: NSPanel?
@@ -358,8 +472,13 @@ extension DemoSource {
             if look == "bar" { return item.click() }
             let tab = UserDefaults.standard.string(forKey: "settings").flatMap(SettingsTab.init)
             if let tab { model.settingsTab = tab }
-            let view = Group {
-                if tab == nil {
+            let view = UserDefaults.standard.string(forKey: "analytics").flatMap(AnalyticsChoice.Tab.init)
+            if let view { model.analytics = DemoSource.analytics(UserDefaults.standard, view) }
+            let shown = Group {
+                if view != nil {
+                    AnalyticsView().frame(width: AnalyticsView.size.width, height: AnalyticsView.size.height)
+                        .clipShape(.rect(cornerRadius: 14))
+                } else if tab == nil {
                     PanelView().background(.regularMaterial, in: .rect(cornerRadius: 14))
                 } else {
                     SettingsView().clipShape(.rect(cornerRadius: 14))
@@ -368,7 +487,7 @@ extension DemoSource {
             .environment(model)
             .padding(20)
             .background(look == "light" ? Color(white: 0.8) : Color(white: 0.2))
-            let host = NSHostingView(rootView: view)
+            let host = NSHostingView(rootView: shown)
             let panel = NSPanel(
                 contentRect: NSRect(origin: NSPoint(x: 60, y: 60), size: host.fittingSize),
                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

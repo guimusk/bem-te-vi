@@ -28,7 +28,7 @@ struct CommitsQuery: Encodable, Sendable {
         self.variables = variables
     }
 
-    private init(query: String, variables: [String: String]) {
+    init(query: String, variables: [String: String]) {
         self.query = query
         self.variables = variables
     }
@@ -78,7 +78,7 @@ struct CommitsQuery: Encodable, Sendable {
     }
 
     /// GitHub includes the last instant, and a day ends where the next one begins.
-    private static func edges(of day: DateInterval) -> (String, String) {
+    static func edges(of day: DateInterval) -> (String, String) {
         (day.start.formatted(.iso8601), day.end.addingTimeInterval(-1).formatted(.iso8601))
     }
 }

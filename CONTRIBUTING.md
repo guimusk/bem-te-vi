@@ -19,6 +19,7 @@ open -n "dist/Bem-te-vi (debug).app" --args -demo running
 | Scene | What it shows |
 | --- | --- |
 | `quiet` | A day without commits so far |
+| `reading` | The analytics while they are read |
 | `idle` | Nothing running (any other name does the same) |
 | `running` | A run under way and another in the queue |
 | `woodpecker` | Runs of Woodpecker, which has no steps to show |
@@ -40,6 +41,8 @@ More options, in any combination:
 | `-inDock NO` | Only in the menu bar, without the Dock icon and its window |
 | `-page projects`, `-page commits` | Starts on that page |
 | `-settings general` | With `-panel light` or `dark`, shows that section of the settings: `general`, `alerts`, `projects`, `commits`, `icon` or `account` |
+| `-analytics year` | With `-panel light` or `dark`, shows that view of the analytics: `year`, `rhythm`, `projects`, `runs`, `pulls` or `today` |
+| `-team YES`, `-period 91`, `-in aurora/aurora-web` | With `-analytics`, whose work, how far back (`30`, `91` or `364`) and in which project |
 | `-tab reach`, `-search text`, `-expanded aurora/aurora-web` | With `-page projects`, what is open in it |
 | `-chart hours`, `-who me`, `-against week` | How the commits start: `climb` or `hours`; `all`, `me` or `team`; `yesterday`, `week` or `nothing` |
 | `-mates lia,joao`, `-in aurora/aurora-web`, `-outside YES`, `-likeGitHub YES` | The teammates to compare, the project that counts, the ones outside the list, and counting like GitHub with `-who me` |
@@ -65,8 +68,9 @@ More options, in any combination:
 - **Keep it light**: the app is open all day. A new request to GitHub has to be worth its share of
   the limit, and nothing should animate while there is nothing to say.
 - **Privacy is a feature**: the app only reads, only from GitHub, and never saves or logs the token
-  or repository names. It shows work, not people: no rankings, goals, history or "last seen". Call out any
-  change that reads something new.
+  or repository names. It shows work, not people: no rankings, goals or "last seen", and no history
+  of anyone but the person using it: in Análises, the team is always everyone together. Call out any change that reads
+  something new.
 
 ### The bird and its song
 

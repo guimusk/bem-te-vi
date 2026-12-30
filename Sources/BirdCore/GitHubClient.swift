@@ -114,7 +114,7 @@ public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource
         try await get("/graphql", body: JSONEncoder().encode(query))
     }
 
-    private func get<T: Decodable & Sendable>(
+    func get<T: Decodable & Sendable>(
         _ path: String, etag: String? = nil, body: Data? = nil
     ) async throws -> Reply<T> {
         let token = try await login.token()
