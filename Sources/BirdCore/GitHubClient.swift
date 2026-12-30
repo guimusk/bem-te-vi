@@ -110,7 +110,7 @@ public final class GitHubClient: NSObject, RunsSource, TeamSource, CatalogSource
 
     // MARK: -
 
-    func ask(_ query: CommitsQuery) async throws -> Reply<GraphAnswer> {
+    func ask<T: Decodable & Sendable>(_ query: CommitsQuery) async throws -> Reply<T> {
         try await get("/graphql", body: JSONEncoder().encode(query))
     }
 

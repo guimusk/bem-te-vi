@@ -162,7 +162,8 @@ final class AppModel {
             guard commits != oldValue else { return }
             // The demo's people are made up: they can't stay for the next time.
             if store.string(forKey: "demo") == nil { store.set(try? JSONEncoder().encode(commits), forKey: "commits") }
-            commitsMonitor.set(isOn: commits.isShown || commits.inBar, outside: commits.outside)
+            commitsMonitor.set(
+                isOn: commits.isShown || commits.inBar, outside: commits.readsOutside, opened: commits.likeGitHub)
         }
     }
     /// Runs that ended a few seconds ago: the icon still shows their result.
@@ -201,7 +202,8 @@ final class AppModel {
             team = TeamMonitor(follows: follows, source: demo)
             catalog = Catalog(source: demo)
             details = DetailsReader(source: demo)
-            commitsMonitor = CommitsMonitor(follows: follows, source: demo, outside: choice.outside)
+            commitsMonitor = CommitsMonitor(
+                follows: follows, source: demo, outside: choice.readsOutside, opened: choice.likeGitHub)
             commitsMonitor.start()
             team.onNews = { [weak self] in self?.announce($0) }
             team.start()
@@ -221,7 +223,8 @@ final class AppModel {
         details = DetailsReader(source: source)
         self.commits = commits
         commitsMonitor = CommitsMonitor(
-            follows: follows, source: source, isOn: commits.isShown || commits.inBar, outside: commits.outside)
+            follows: follows, source: source, isOn: commits.isShown || commits.inBar, outside: commits.readsOutside,
+            opened: commits.likeGitHub)
         team.onNews = { [weak self] in self?.announce($0) }
         notifier.onShow = { [weak self] cue in self?.singer.perform(cue) }
         monitor.onChange = { [weak self] change in self?.announce(change) }

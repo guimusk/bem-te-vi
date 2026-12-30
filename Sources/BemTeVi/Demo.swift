@@ -221,7 +221,7 @@ extension DemoSource {
         ],
     ]
 
-    /// `-who me -against week -chart hours -mates lia,joao -in aurora/aurora-web -outside YES`
+    /// `-who me -against week -chart hours -mates lia,joao -in aurora/aurora-web -outside YES -likeGitHub YES`
     static func commits(_ store: UserDefaults) -> CommitsChoice {
         var choice = CommitsChoice()
         choice.who = store.string(forKey: "who").flatMap(CommitsChoice.Who.init) ?? .all
@@ -230,6 +230,7 @@ extension DemoSource {
         for name in (store.string(forKey: "mates") ?? "").split(separator: ",") { choice.setMate(String(name), true) }
         if let repo = store.string(forKey: "in") { choice.pick(repo, of: follows) }
         choice.setOutside(store.bool(forKey: "outside"))
+        choice.likeGitHub = store.bool(forKey: "likeGitHub")
         return choice
     }
 
@@ -261,6 +262,18 @@ extension DemoSource {
             }
         }
         return Reply(value: all)
+    }
+
+    func opened(by me: String, days: [DateInterval]) async throws -> Reply<[Commit]> {
+        // One for every other commit of the person, a little after it.
+        let repos = Self.follows.map(\.repo) + ["voce/receitas"]
+        let mine = try await histories(repos, days: days).value?.values.flatMap(\.commits).filter { $0.who == me }
+        let half = (mine ?? []).sorted { $0.id < $1.id }.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
+        return Reply(
+            value: half.map { commit in
+                let date = min(.now, commit.date.addingTimeInterval(240))
+                return Commit(id: "pr-\(commit.id)", repo: commit.repo, who: me, date: date, kind: .opened)
+            })
     }
 
     func pushed(since date: Date) async throws -> [String] { ["voce/receitas"] }

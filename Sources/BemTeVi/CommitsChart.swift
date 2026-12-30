@@ -29,14 +29,23 @@ struct CommitsChart: View {
     }
 
     private var mine: Bool { board.choice.who == .me }
+    private var nothing: String {
+        board.choice.isLikeGitHub ? "Nenhuma contribuição sua ainda" : "Nenhum commit\(mine ? " seu" : "") ainda"
+    }
+    /// "commits", "commits seus" or "contribuições suas".
+    private var noun: String {
+        let noun = board.noun(board.total)
+        guard mine else { return noun }
+        return "\(noun) \(board.choice.isLikeGitHub ? "sua" : "seu")\(board.total == 1 ? "" : "s")"
+    }
     private var isTeam: Bool { board.choice.who == .team }
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(mine ? "Nenhum commit seu ainda" : "Nenhum commit ainda").font(.title3.weight(.semibold))
+            Text(nothing).font(.title3.weight(.semibold))
             if let past = board.past {
                 Text(
-                    "\(board.pastName.prefix(1).uppercased() + board.pastName.dropFirst()): \(Words.count(past.count, "commit", "commits")) no dia todo."
+                    "\(board.pastName.prefix(1).uppercased() + board.pastName.dropFirst()): \(board.words(past.count)) no dia todo."
                 )
                 .font(.callout).foregroundStyle(.secondary)
             }
@@ -49,7 +58,7 @@ struct CommitsChart: View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Text("\(board.total)").font(.system(size: 38, weight: .semibold)).monospacedDigit()
                 .contentTransition(.numericText(value: Double(board.total)))
-            Text(board.total == 1 ? (mine ? "commit seu" : "commit") : mine ? "commits seus" : "commits")
+            Text(noun)
         }
         .animation(reduceMotion ? nil : Motion.change, value: board.total)
         .accessibilityHidden(true)
@@ -71,7 +80,7 @@ struct CommitsChart: View {
         }
         .frame(height: Plot.height(board))
         .accessibilityElement()
-        .accessibilityLabel("Commits de hoje, \(board.choice.style.title)")
+        .accessibilityLabel("\(board.noun(2).capitalized) de hoje, \(board.choice.style.title)")
         .accessibilityValue(spoken)
         .accessibilityAdjustableAction(move)
         if let past = board.past { legend(past) }
@@ -124,7 +133,7 @@ struct CommitsChart: View {
         guard let spot else {
             let people =
                 isTeam ? ". " + board.rows.map { "\($0.name) \($0.minutes.count)" }.joined(separator: ", ") : ""
-            return "\(Words.count(board.total, "commit", "commits")). \(board.phrase)\(people)"
+            return "\(board.words(board.total)). \(board.phrase)\(people)"
         }
         guard isTeam else { return String(words(spot).characters) }
         let people = board.rows.map {
@@ -366,6 +375,7 @@ struct CommitsParts: View {
     let parts: [CommitsBoard.Part]
     /// "ontem" or "terça". Nil when nothing is compared.
     let before: String?
+    let words: (Int) -> String
 
     var body: some View {
         let most = max(1, parts.map(\.count).max() ?? 0)
@@ -390,7 +400,7 @@ struct CommitsParts: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(part.name)
                 .accessibilityValue(
-                    Words.count(part.count, "commit", "commits") + (before.map { ", \($0) \(part.before)" } ?? ""))
+                    words(part.count) + (before.map { ", \($0) \(part.before)" } ?? ""))
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 4)

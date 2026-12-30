@@ -7,6 +7,8 @@ public protocol CommitsSource: Sendable {
     func tips(_ repos: [String]) async throws -> Reply<[String: String]>
     /// The commits of those days, and who has been committing lately. One that can't be read is left out.
     func histories(_ repos: [String], days: [DateInterval]) async throws -> Reply<[String: CommitHistory]>
+    /// The pull requests and issues the person opened on those days, in any project.
+    func opened(by me: String, days: [DateInterval]) async throws -> Reply<[Commit]>
     /// The projects within reach that changed since then, the latest first.
     func pushed(since date: Date) async throws -> [String]
 }
@@ -24,6 +26,10 @@ public final class CommitsMonitor {
 
     /// By project, in lower case.
     public private(set) var histories: [String: CommitHistory] = [:]
+    /// The pull requests and issues the person opened. Nil until they are read, and while nothing counts them.
+    public private(set) var opened: [Commit]?
+    /// True when the last try to read them failed.
+    public private(set) var missesOpened = false
     public private(set) var me: String?
     /// True once every project has been tried: before that, the total would be a wrong number.
     public private(set) var isReady = false
@@ -34,6 +40,7 @@ public final class CommitsMonitor {
     @ObservationIgnored private let source: CommitsSource
     @ObservationIgnored private var follows: [Follow]
     @ObservationIgnored private var outside: Bool
+    @ObservationIgnored private var countsOpened: Bool
     @ObservationIgnored private var outsideRepos: [String] = []
     @ObservationIgnored private var searched = Date.distantPast
     @ObservationIgnored private var isOn: Bool
@@ -45,11 +52,14 @@ public final class CommitsMonitor {
     /// Something changed and it's worth reading again right away, even if a read is already under way.
     @ObservationIgnored private var hurry = false
 
-    public init(follows: [Follow], source: CommitsSource, isOn: Bool = true, outside: Bool = false) {
+    public init(
+        follows: [Follow], source: CommitsSource, isOn: Bool = true, outside: Bool = false, opened: Bool = false
+    ) {
         self.follows = follows
         self.source = source
         self.isOn = isOn
         self.outside = outside
+        countsOpened = opened
     }
 
     public func start() {
@@ -87,9 +97,11 @@ public final class CommitsMonitor {
     }
 
     /// Nothing is read while nothing shows it.
-    public func set(isOn: Bool, outside: Bool) {
-        guard isOn != self.isOn || outside != self.outside else { return }
+    public func set(isOn: Bool, outside: Bool, opened: Bool = false) {
+        guard isOn != self.isOn || outside != self.outside || opened != countsOpened else { return }
         self.isOn = isOn
+        countsOpened = opened
+        if !opened { (self.opened, missesOpened) = (nil, false) }
         self.outside = outside
         searched = .distantPast
         if !outside { outsideRepos = [] }
@@ -112,8 +124,8 @@ public final class CommitsMonitor {
     }
 
     /// Right after midnight, or without internet since yesterday, what was read isn't about today.
-    public func isReady(at now: Date) -> Bool {
-        guard isReady, let today = days.first else { return false }
+    public func isReady(at now: Date, for choice: CommitsChoice = CommitsChoice()) -> Bool {
+        guard isReady, let today = days.first, !choice.isLikeGitHub || opened != nil else { return false }
         return today.start <= now && now < today.end
     }
 
@@ -130,6 +142,7 @@ public final class CommitsMonitor {
             // Midnight, or another time zone: yesterday's total isn't today's.
             self.days = days
             histories = [:]
+            opened = nil
             isReady = false
             searched = .distantPast
         }
@@ -177,8 +190,24 @@ public final class CommitsMonitor {
                     }
                 }
             }
+            var mine: [Commit]?
+            if countsOpened, let me {
+                do {
+                    let reply = try await source.opened(by: me, days: days)
+                    note(reply.rate, now: now)
+                    mine = reply.value
+                } catch let error as FetchError {
+                    // The projects were already read: only the next round waits.
+                    if case .rateLimited(let until) = error { pausedUntil = max(until, now.addingTimeInterval(5)) }
+                }
+            }
             // All at once: a total that climbs while it is read would look like news.
             histories.merge(read) { _, new in new }
+            // They may have been turned off during the requests.
+            if countsOpened {
+                opened = mine ?? opened
+                missesOpened = mine == nil
+            }
             // The list may have changed during the requests.
             trim()
             missing = follows.filter { failed.contains($0.repo) }.map(\.shortRepo)

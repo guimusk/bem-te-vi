@@ -95,6 +95,8 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
 - Compared with yesterday or the same day of last week, always up to the same time of day.
 - Everyone together, only yours, or yours beside up to four teammates you choose. In all the projects or only in
   some of them.
+- Only yours can also count like your GitHub profile: with your merges and the pull requests and issues you opened,
+  in every project.
 - A page with how much each person and project did, and a number beside the bird if you want it.
 - **Ver mais** (See more) opens up to the last 60 things the team did, not only the latest four, to filter by
   person.
@@ -187,6 +189,8 @@ See [SECURITY.md](SECURITY.md) for what we care about most.
 - Commits are counted when they reach the main branch, without the merge ones. They have a limit of their own at
   GitHub, apart from the one above, and each round is a single small request while nothing changed. Up to a
   thousand a day in each project.
+- Counting like GitHub leaves out the reviews you sent and the repositories you created, and doesn't skip forks. So
+  the number may be a little different from your profile's.
 - A commit whose e-mail isn't linked to a GitHub account counts in the total, but under no one's name.
 - News more than 10 minutes old, after the Mac sleeps for example, joins the list without a song.
 - Woodpecker is read on the last commits of the branches pushed most recently, and only when it writes them

@@ -1,16 +1,22 @@
 import Foundation
 
-/// A commit that reached the main branch. Merges don't count: they only join commits that were already there.
+/// A commit that reached the main branch, or something else GitHub counts on a person's profile.
 public struct Commit: Sendable, Equatable, Identifiable {
+    /// Merges only join commits that were already there. They count, like the pull requests and issues someone opened,
+    /// only when the person asks for GitHub's way of counting.
+    public enum Kind: Sendable { case commit, merge, opened }
+
     public let id: String, repo: String, date: Date
     /// Nil when the commit's e-mail isn't linked to any GitHub account.
     public let who: String?
+    public let kind: Kind
 
-    public init(id: String, repo: String, who: String?, date: Date) {
+    public init(id: String, repo: String, who: String?, date: Date, kind: Kind = .commit) {
         self.id = id
         self.repo = repo
         self.who = who
         self.date = date
+        self.kind = kind
     }
 }
 
@@ -63,10 +69,20 @@ public struct CommitsChoice: Codable, Equatable, Sendable {
     public private(set) var only: Set<String> = []
     /// Also counts what the person commits in projects that aren't on the list.
     public private(set) var outside = false
+    /// Counts the person's own work as their profile on GitHub does. It doesn't change the total or the teammates.
+    public var likeGitHub = false
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case isShown, inBar, who, against, style, mates, only, outside }
+    /// The profile counts every project, on the list or not.
+    public var isLikeGitHub: Bool { likeGitHub && who == .me }
+    public var countsOutside: Bool { outside || isLikeGitHub }
+    /// Read even while the filter shows everyone, so that changing it doesn't start the count over.
+    public var readsOutside: Bool { outside || likeGitHub }
+
+    private enum CodingKeys: String, CodingKey {
+        case isShown, inBar, who, against, style, mates, only, outside, likeGitHub
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -79,6 +95,7 @@ public struct CommitsChoice: Codable, Equatable, Sendable {
         mates = Array(((try? c.decode([String].self, forKey: .mates)) ?? []).prefix(Self.mateLimit))
         only = (try? c.decode(Set<String>.self, forKey: .only)) ?? []
         outside = (try? c.decode(Bool.self, forKey: .outside)) ?? false
+        likeGitHub = (try? c.decode(Bool.self, forKey: .likeGitHub)) ?? false
     }
 
     public func has(mate: String) -> Bool { mates.contains { $0.lowercased() == mate.lowercased() } }
@@ -93,7 +110,7 @@ public struct CommitsChoice: Codable, Equatable, Sendable {
     }
 
     /// Everything that can count: the projects on the list and, if wanted, the ones outside it.
-    public func reach(_ follows: [Follow]) -> [String] { follows.map(\.id) + (outside ? [Self.outsideID] : []) }
+    public func reach(_ follows: [Follow]) -> [String] { follows.map(\.id) + (countsOutside ? [Self.outsideID] : []) }
 
     /// The ones that count now. A choice made only of projects that left the list is worth nothing.
     public func counted(_ follows: [Follow]) -> Set<String> {
@@ -163,8 +180,8 @@ public struct CommitsBoard: Equatable, Sendable {
     public let people: [Part], projects: [Part]
 
     public init(
-        histories: [String: CommitHistory], choice: CommitsChoice, me: String?, follows: [Follow], now: Date = .now,
-        calendar: Calendar = .current
+        histories: [String: CommitHistory], opened: [Commit] = [], choice: CommitsChoice, me: String?,
+        follows: [Follow], now: Date = .now, calendar: Calendar = .current
     ) {
         self.choice = choice
         let mine = me?.lowercased()
@@ -175,14 +192,16 @@ public struct CommitsBoard: Equatable, Sendable {
         var seen = Set<String>()
         let listed = follows.compactMap { histories[$0.id] }.flatMap(\.commits)
         let outside =
-            choice.outside
+            choice.countsOutside
             ? histories.filter { names[$0.key] == nil }.sorted { $0.key < $1.key }.flatMap(\.value.commits)
                 .filter { mine != nil && $0.who?.lowercased() == mine } : []
         func place(_ commit: Commit) -> String {
             let id = commit.repo.lowercased()
             return names[id] == nil ? CommitsChoice.outsideID : id
         }
-        let all = (listed + outside).filter { seen.insert($0.id).inserted && counted.contains(place($0)) }
+        let wanted =
+            choice.isLikeGitHub ? listed + outside + opened : (listed + outside).filter { $0.kind == .commit }
+        let all = wanted.filter { seen.insert($0.id).inserted && counted.contains(place($0)) }
 
         func minute(_ date: Date) -> Int {
             let parts = calendar.dateComponents([.hour, .minute], from: date)
@@ -267,6 +286,12 @@ public struct CommitsBoard: Equatable, Sendable {
             if (today + before).contains(where: { $0.who == nil }) { list.append(("", "sem conta ligada", false)) }
             people = parts(list) { $0.who?.lowercased() ?? "" }
         }
+    }
+
+    /// "3 commits", or "3 contribuições" when it counts like GitHub.
+    public func words(_ count: Int) -> String { "\(count) \(noun(count))" }
+    public func noun(_ count: Int) -> String {
+        choice.isLikeGitHub ? (count == 1 ? "contribuição" : "contribuições") : count == 1 ? "commit" : "commits"
     }
 
     public var total: Int { rows.reduce(0) { $0 + $1.minutes.count } }
