@@ -2,6 +2,7 @@ import AVFoundation
 import BirdCore
 import BirdKit
 import CoreAudio
+import OSLog
 import Observation
 
 /// Moves the bird in time with its sounds. The menu bar and the panel read the same pose.
@@ -12,6 +13,7 @@ final class Singer {
     @ObservationIgnored private var last: (cue: Cue, started: Date)?
     @ObservationIgnored private var rules = SoundRules()
     @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private let log = Logger(subsystem: "io.github.guimusk.bem-te-vi", category: "sounds")
 
     func ask(_ cue: Cue, works: Set<String>, soundOn: Bool) -> SoundRules.Answer {
         rules.ask(cue, works: works, now: .now, soundOn: soundOn, inCall: Self.microphoneInUse)
@@ -28,7 +30,7 @@ final class Singer {
         let started = Date.now
         current = (cue, started)
         last = current
-        if withSound { playDirectly(cue) }
+        if withSound { play(cue) }
         Task {
             try? await Task.sleep(for: .seconds(cue.act.length))
             // Another one may have taken its place.
@@ -42,9 +44,9 @@ final class Singer {
         return reduceMotion ? act.still : act.pose(at: date.timeIntervalSince(current.started))
     }
 
-    /// Used by the "Ouvir" buttons and when macOS notifications are blocked. Normally the notification plays the
-    /// sound, which respects Focus and the person's choices in System Settings.
-    private func playDirectly(_ cue: Cue) {
+    /// The app plays its own sounds, never the notification: macOS 27 keeps the first sound it plays for an app and
+    /// repeats it for all the others, so a commit, a failure and a merge would sound the same.
+    private func play(_ cue: Cue) {
         player?.stop()
         #if DEBUG
         // `-sound NO`: the demo moves the bird without a sound.
@@ -53,7 +55,8 @@ final class Singer {
         player = Bundle.main.url(forResource: cue.file, withExtension: nil).flatMap {
             try? AVAudioPlayer(contentsOf: $0)
         }
-        player?.play()
+        let isPlaying = player?.play() == true
+        log.notice("sound: \(cue.file, privacy: .public), playing: \(isPlaying)")
     }
 
     /// Some app is recording now, probably in a call. This neither opens the microphone nor asks for permission.
@@ -94,9 +97,6 @@ final class Singer {
 }
 
 extension Cue {
-    /// In the app's Resources. `tools/song.py` and `tools/sounds.py` make them.
-    var file: String { self == .commit ? "bem-te-vi.caf" : "\(rawValue).caf" }
-
     var act: Act {
         switch self {
         case .started: .started

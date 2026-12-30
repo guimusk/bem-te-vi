@@ -8,8 +8,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private(set) var blocked = false
     /// macOS has said that notifications can be shown.
     private(set) var ready = false
-    /// Called when a notification the bird moves along with appears on screen.
-    @ObservationIgnored var onShow: (Cue) -> Void = { _ in }
+    /// The person left the sound of the notifications on in System Settings. The app plays it (see `Singer`), but the
+    /// choice is still theirs.
+    @ObservationIgnored private(set) var allowsSound = true
     @ObservationIgnored private let log = Logger(subsystem: "io.github.guimusk.bem-te-vi", category: "notifications")
     @ObservationIgnored private lazy var center = UNUserNotificationCenter.current()
 
@@ -24,7 +25,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func check() async {
-        let status = await center.notificationSettings().authorizationStatus
+        let settings = await center.notificationSettings()
+        let status = settings.authorizationStatus
+        allowsSound = settings.soundSetting != .disabled
         log.notice("notifications: status \(status.rawValue)")
         ready = status == .authorized || status == .provisional
         blocked = !ready
@@ -41,8 +44,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// False if macOS refused the notification. Without `sound` it comes up quietly.
-    func send(_ run: Run, sound: Bool) async -> Bool {
+    /// False if macOS refused the notification. It never carries the sound: `Singer` plays it.
+    @discardableResult
+    func send(_ run: Run) async -> Bool {
         let content = UNMutableNotificationContent()
         let repo = run.repo.split(separator: "/").last.map(String.init) ?? run.repo
         if run.isFinished {
@@ -53,32 +57,28 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.body = "\(run.workflow) · \(run.branch)"
         content.userInfo = ["url": run.url.absoluteString]
         // Same identifier: the end's notification replaces the start's, without piling up.
-        return await add(content, id: run.id, cue: run.cue, sound: sound)
+        return await add(content, id: run.id)
     }
 
-    func send(_ news: [TeamEvent], cue: Cue, sound: Bool) async -> Bool {
+    func send(_ news: [TeamEvent]) async -> Bool {
         guard let text = Team.headline(news), let last = news.last else { return false }
         let content = UNMutableNotificationContent()
         content.title = text.title
         content.body = text.body
         content.threadIdentifier = "team"
         content.userInfo = ["url": last.url.absoluteString]
-        return await add(content, id: "team-\(last.id)", cue: cue, sound: sound)
+        return await add(content, id: "team-\(last.id)")
     }
 
-    func sendTest(sound: Bool) async {
+    func sendTest() async {
         let content = UNMutableNotificationContent()
         content.title = "Os avisos estão funcionando"
         content.body = "É assim que o bem-te-vi conta o que a equipe sobe."
-        _ = await add(content, id: "test", cue: .commit, sound: sound)
+        _ = await add(content, id: "test")
         await check()
     }
 
-    private func add(_ content: UNMutableNotificationContent, id: String, cue: Cue?, sound: Bool) async -> Bool {
-        if let cue {
-            content.userInfo["cue"] = cue.rawValue
-            if sound { content.sound = UNNotificationSound(named: UNNotificationSoundName(cue.file)) }
-        }
+    private func add(_ content: UNMutableNotificationContent, id: String) async -> Bool {
         do {
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             return true
@@ -98,9 +98,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        let name = notification.request.content.userInfo["cue"] as? String
-        if let cue = name.flatMap(Cue.init) { await MainActor.run { onShow(cue) } }
-        return [.banner, .list, .sound]
+        [.banner, .list]
     }
 
     nonisolated func userNotificationCenter(
