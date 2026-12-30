@@ -193,6 +193,9 @@ h3 { font-size: 18px; line-height: 1.3; font-weight: 600; }
 /* The opening: a MacBook with everything working on its screen */
 .hero { padding-top: clamp(26px, 3.2vw, 44px); padding-bottom: clamp(36px, 5vw, 64px); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pitch { max-width: 860px; margin: clamp(14px, 2.4vw, 34px) auto clamp(28px, 3.2vw, 46px); text-align: center; }
+.pitch .lead { margin-inline: auto; }
+.pitch .buttons { justify-content: center; margin-top: 22px; }
 .mac { width: min(100%, max(900px, (100svh - 212px) * 1.6)); max-width: 1240px; margin: 0 auto; }
 .lid { position: relative; padding: 1.1%; border-radius: 26px 26px 0 0; background: #050506; box-shadow: 0 0 0 1px #55595f, 0 0 0 3px #a9adb3, 0 30px 60px #0005; }
 .base { position: relative; height: 20px; margin: 0 -4.6%; border-radius: 3px 3px 22px 22px; background: linear-gradient(#e3e5e8, #b9bdc3 35%, #7e838a); box-shadow: 0 18px 28px #0004; }
@@ -293,8 +296,8 @@ h3 { font-size: 18px; line-height: 1.3; font-weight: 600; }
 #chapters button::before, #chapters button::after { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 4px; border-radius: 2px; background: var(--line); }
 #chapters button::after { background: var(--ink); transform: scaleX(0); transform-origin: left; }
 #chapters [aria-current]::after { transform: scaleX(var(--done, 0)); }
-.reel .button.dark { background: var(--ink); color: var(--bg); }
-.reel .button.clear { background: light-dark(#0000001a, #ffffff1f); color: var(--ink); }
+.hero .button.dark { background: var(--ink); color: var(--bg); }
+.hero .button.clear { background: light-dark(#0000001a, #ffffff1f); color: var(--ink); }
 .reel .note { grid-column: 1 / -1; margin-top: 0; }
 
 /* Each sound, with the bird that makes it */
