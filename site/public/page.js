@@ -1,7 +1,7 @@
 // The page's demos. Everything runs on made-up people and projects, and follows the app's own rules and words.
-import { REST, face, glyph, pose } from './bird.js';
+import { REST, face, glyph } from './bird.js';
 import { BarIcon, STYLES } from './bar.js';
-import { mountDay } from './day.js';
+import { mountInsights } from './insights.js';
 import { clock, copyText, mountPanel, paintPanels } from './panel.js';
 import { makeMac } from './mac.js';
 import { makeRail } from './rail.js';
@@ -201,8 +201,8 @@ $('sound').onclick = () => {
 const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
 $('cues').innerHTML = Object.entries(CUES)
   .map(
-    ([id, { name, does, wave }]) =>
-      `<li><button type="button" data-cue="${id}">${PLAY}<span><b>${name}</b><small>${does}</small></span>` +
+    ([id, { name, wave }]) =>
+      `<li><button type="button" data-cue="${id}">${PLAY}<b>${name}</b>` +
       `<span class="wave" aria-hidden="true">${wave.map((height) => `<i style="height:${height}%"></i>`).join('')}</span></button></li>`,
   )
   .join('');
@@ -266,7 +266,7 @@ all('[data-panel]:not(#mac-panel)').forEach((box) =>
   }),
 );
 
-mountDay($('day'), $('day-form'));
+mountInsights($('studio'), $('sight'), $('day'), $('whisper'));
 
 // A highlight on the bar slides to the part being read.
 const links = [...$('links').children];
@@ -288,29 +288,14 @@ $('copy').onclick = async () => {
   setTimeout(() => ($('copy').textContent = 'Copiar'), 1600);
 };
 
-const picture = (p) => `<svg viewBox="0 0 100 100" aria-hidden="true">${face(p)}</svg>`;
-const FILM = [
-  [0, 'Olha para você'],
-  [0.22, 'Percebe e inclina a cabeça'],
-  [0.44, 'Vira o rosto de lado'],
-  [0.62, '“Bem”'],
-  [1.12, '“Vi”, de topete em pé'],
-  [1.9, 'Volta a olhar para você'],
-];
-$('film').innerHTML = FILM.map(([t, text]) => `<li>${picture(t ? pose(t) : REST)}<p>${text}</p></li>`).join('');
 all('[data-face]').forEach((place) => (place.innerHTML = face()));
-
-// Five minutes of reads: every 30 seconds, and every 12 from the middle on.
-const reads = [0, 30, 60, 90, 120].map((at) => [at, '']);
-for (let at = 150; at <= 282; at += 12) reads.push([at, 'busy']);
-$('beat').innerHTML = reads.map(([at, kind]) => `<i class="${kind}" style="left:${at / 2.9}%"></i>`).join('');
 
 const styles = Object.entries(STYLES);
 $('styles').innerHTML = styles
   .map(
-    ([id, { name, summary }]) =>
+    ([id, { name }]) =>
       `<label><input type="radio" name="style" value="${id}"${id === style ? ' checked' : ''}><span class="icon"></span>` +
-      `<span><b>${name}</b><small>${summary}</small></span></label>`,
+      `<b>${name}</b></label>`,
   )
   .join('');
 $('situations').innerHTML = SITUATIONS.map(([name]) => `<div>${name}<span class="icon"></span></div>`).join('');
@@ -326,7 +311,6 @@ $('situations')
 
 function pick(chosen) {
   style = chosen;
-  $('summary').textContent = `Aqui, no estilo ${STYLES[style].name}.`;
   if (calm.matches) paintIcons();
 }
 $('styles').onchange = ({ target }) => pick(target.value);

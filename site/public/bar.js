@@ -24,31 +24,26 @@ const LENGTH = 46;
 export const STYLES = {
   rail: {
     name: 'Trilho',
-    summary: 'Uma barra colorida que avança a cada etapa. É o mais fácil de ver de longe.',
     width: 78,
     every: 8,
   },
   ring: {
     name: 'Anel no rosto',
-    summary: 'Um arco para cada execução, em volta do pássaro. É o que menos ocupa a barra.',
     width: 26,
     every: 8,
   },
   glance: {
     name: 'De olho',
-    summary: 'O pássaro olha de tempos em tempos para o número de execuções.',
     width: 41,
     every: 10,
   },
   side: {
     name: 'Anel ao lado',
-    summary: 'O pássaro fica quieto e um anel fecha ao lado, com o número dentro.',
     width: 51,
     every: 8,
   },
   eggs: {
     name: 'Ovinhos',
-    summary: 'Um ovo para cada execução, que enche conforme as etapas passam.',
     width: 50,
     every: 9,
   },

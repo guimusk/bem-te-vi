@@ -9,7 +9,8 @@ The page for `bemtevi.serkover.com`, in Portuguese. Plain HTML, CSS and JavaScri
 | `public/page.js` | Puts the page together: the bar, the sections, the notices and the menu bar icon |
 | `public/mac.js` | The MacBook at the top: Claude Code at work, the pointer that clicks, and the story in five chapters |
 | `public/panel.js` | The app's panel, working on made-up news: a port of `PanelView.swift`, `Buttons.swift`, `CopyButton.swift` and `Clip.swift` |
-| `public/day.js` | The chart of the team's commits, a port of `CommitsChart.swift` |
+| `public/insights.js` | The year in views: the map of contributions, the rhythm, projects, CI and pull requests. **A proposal: the app doesn't have it yet, so don't publish it before it does** |
+| `public/day.js` | Today's chart inside those views, a port of `CommitsChart.swift` |
 | `public/run.js` | A run, from the queue to the result. The page follows one, and the MacBook has its own |
 | `public/rail.js` | The bar of that run, which can be dragged |
 | `public/sounds.js` | The bird's gesture for each sound, a port of `Act.swift`, and how to play them |
