@@ -35,6 +35,7 @@ const SYMBOLS = {
   done: drawn('', '<path d="m5 12.5 4.5 4.5L19 7.5" pathLength="1"/>', 2.6),
   again: drawn('', '<path d="M20 12a8 8 0 1 1-2.5-5.8M20 3.5v4.5h-4.5"/>'),
   folder: drawn('', '<path d="M3 7.5a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  bars: drawn('', '<path d="M4 20h16M7 16.5v-5M12 16.5v-11M17 16.5v-7.5"/>'),
   sliders: drawn('', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>'),
   ring:
     '<svg class="run" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true">' +
@@ -275,9 +276,10 @@ function home(place) {
     section('Equipe', list(team, newsRow)) +
     section('Rodando e na fila', isActive ? liveRow(place) : '') +
     section('Últimas terminadas', list(finished, finishedRow)) +
-    `<div class="foot"><button type="button" data-do="again" class="${place.isReading ? 'turning' : ''}">${SYMBOLS.again}Atualizar</button>` +
+    `<div class="foot"><button type="button" data-do="again" class="${place.isReading ? 'turning' : ''}" title="Atualizar" aria-label="Atualizar">${SYMBOLS.again}</button>` +
     `<button type="button" data-do="projects">${SYMBOLS.folder}Projetos</button>` +
-    `<button type="button" data-do="settings">${SYMBOLS.sliders}Ajustes</button><button type="button" data-do="quit">Sair</button></div>`
+    `<button type="button" data-do="insights">${SYMBOLS.bars}Análises</button>` +
+    `<button type="button" data-do="settings" title="Ajustes" aria-label="Ajustes">${SYMBOLS.sliders}</button><button type="button" data-do="quit">Sair</button></div>`
   );
 }
 
@@ -369,6 +371,7 @@ export function mountPanel(box, { open = null, onSettings, say, run = pageRun, n
     back: () => goTo('home'),
     projects: () => goTo('projects'),
     quit: () => goTo('closed'),
+    insights: () => document.querySelector('#analises').scrollIntoView(),
     settings: onSettings,
     original({ dataset: { item } }) {
       originals[originals.has(item) ? 'delete' : 'add'](item);

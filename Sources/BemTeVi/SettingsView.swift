@@ -149,7 +149,7 @@ private struct SettingsSidebar: View {
 }
 
 /// A section's name. The background of the open one slides to the next.
-private struct SidebarButton: ButtonStyle {
+struct SidebarButton: ButtonStyle {
     let active: Bool, space: Namespace.ID
 
     func makeBody(configuration: Configuration) -> some View {

@@ -92,7 +92,7 @@ struct CommitsPage: View {
 }
 
 /// The chart, or why there is none yet.
-private struct CommitsBody: View {
+struct CommitsBody: View {
     @Environment(AppModel.self) private var model
     let board: CommitsBoard, now: Date
 
@@ -264,9 +264,9 @@ extension CommitsBoard {
 }
 
 extension AppModel {
-    func board(now: Date) -> CommitsBoard {
+    func board(now: Date, choice: CommitsChoice? = nil) -> CommitsBoard {
         CommitsBoard(
-            histories: commitsMonitor.histories, opened: commitsMonitor.opened ?? [], choice: commits,
+            histories: commitsMonitor.histories, opened: commitsMonitor.opened ?? [], choice: choice ?? commits,
             me: commitsMonitor.me, follows: follows, now: now)
     }
 

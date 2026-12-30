@@ -182,9 +182,13 @@ private struct RunsView: View {
                 }
             }
             .disabled(model.follows.isEmpty)
+            // Five names don't fit, so the two symbols everyone knows go without theirs.
+            .buttonStyle(PillButton(weight: .quiet, onlyIcon: true)).help("Atualizar").accessibilityLabel("Atualizar")
             Button("Projetos", systemImage: "folder") { choose() }
-            Button("Ajustes", systemImage: "gearshape") { model.openSettings() }
+            Button("Análises", systemImage: "chart.bar.xaxis") { model.openAnalytics() }
             Spacer()
+            Button("Ajustes", systemImage: "gearshape") { model.openSettings() }
+                .buttonStyle(PillButton(weight: .quiet, onlyIcon: true)).help("Ajustes").accessibilityLabel("Ajustes")
             Button("Sair") { NSApp.terminate(nil) }
         }
         .buttonStyle(PillButton(weight: .quiet))

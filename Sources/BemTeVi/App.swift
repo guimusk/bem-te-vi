@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItem?
     private var settings: SettingsWindow?
     private var panel: PanelWindow?
+    private var analytics: AnalyticsWindow?
     private var model: AppModel?
 
     func openSettings() { settings?.show() }
@@ -40,11 +41,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         menu.addItem(withTitle: "Abrir o painel", action: #selector(openPanel), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Análises", action: #selector(openAnalytics), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Ajustes…", action: #selector(openSettingsFromDock), keyEquivalent: "").target = self
         return menu
     }
 
     @objc private func openPanel() { panel?.show() }
+    @objc private func openAnalytics() { analytics?.show() }
     @objc private func openSettingsFromDock() { openSettings() }
 
     /// The icon in the Dock and, on it, how many runs are going or waiting.
@@ -81,8 +84,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.openSettings = { [weak settings] in settings?.show() }
         let panel = PanelWindow(model: model)
         self.panel = panel
-        model.onLook = { [weak settings, weak panel] in
+        let analytics = AnalyticsWindow(model: model)
+        self.analytics = analytics
+        model.openAnalytics = { [weak analytics] in analytics?.show() }
+        model.onLook = { [weak settings, weak panel, weak analytics] in
             settings?.applyLook()
+            analytics?.applyLook()
             panel?.applyLook()
         }
         watchDock()
@@ -111,6 +118,7 @@ final class AppModel {
     let catalog: Catalog
     let details: DetailsReader
     let commitsMonitor: CommitsMonitor
+    let reader: AnalyticsReader
     let singer = Singer()
     let translator = Translator()
 
@@ -151,7 +159,14 @@ final class AppModel {
     /// The tab on screen, kept while the app is open.
     var settingsTab = SettingsTab.general
     private(set) var account = Account.checking
+    /// What the analytics are showing.
+    var analytics = AnalyticsChoice()
+    /// The analytics are on today's chart, which needs the count even when the panel doesn't show it.
+    @ObservationIgnored var watchesToday = false {
+        didSet { if watchesToday != oldValue { followCommits() } }
+    }
     @ObservationIgnored var openSettings: () -> Void = {}
+    @ObservationIgnored var openAnalytics: () -> Void = {}
     @ObservationIgnored var onLook: () -> Void = {}
     @ObservationIgnored private let me: @Sendable () async throws -> String
 
@@ -165,9 +180,13 @@ final class AppModel {
             guard commits != oldValue else { return }
             // The demo's people are made up: they can't stay for the next time.
             if store.string(forKey: "demo") == nil { store.set(try? JSONEncoder().encode(commits), forKey: "commits") }
-            commitsMonitor.set(
-                isOn: commits.isShown || commits.inBar, outside: commits.readsOutside, opened: commits.likeGitHub)
+            followCommits()
         }
+    }
+    private func followCommits() {
+        commitsMonitor.set(
+            isOn: commits.isShown || commits.inBar || watchesToday, outside: commits.readsOutside,
+            opened: commits.likeGitHub)
     }
     /// Runs that ended a few seconds ago: the icon still shows their result.
     private(set) var ended: [Run] = []
@@ -206,6 +225,7 @@ final class AppModel {
             team = TeamMonitor(follows: follows, source: demo)
             catalog = Catalog(source: demo)
             details = DetailsReader(source: demo)
+            reader = AnalyticsReader(repos: follows.map(\.repo), source: demo)
             commitsMonitor = CommitsMonitor(
                 follows: follows, source: demo, outside: choice.readsOutside, opened: choice.likeGitHub)
             commitsMonitor.start()
@@ -225,6 +245,7 @@ final class AppModel {
         team = TeamMonitor(follows: follows, source: source, includeMine: mine)
         catalog = Catalog(source: source)
         details = DetailsReader(source: source)
+        reader = AnalyticsReader(repos: follows.map(\.repo), source: source)
         self.commits = commits
         commitsMonitor = CommitsMonitor(
             follows: follows, source: source, isOn: commits.isShown || commits.inBar, outside: commits.readsOutside,
@@ -288,6 +309,8 @@ final class AppModel {
         monitor.setRepos(Self.withRuns(new))
         team.setFollows(new)
         commitsMonitor.setFollows(new)
+        reader.setRepos(new.map(\.repo))
+        if let repo = analytics.scope.repo, follow(repo) == nil { analytics.scope.repo = nil }
     }
 
     private static func withRuns(_ follows: [Follow]) -> [String] { follows.filter { $0.sees(.runs) }.map(\.repo) }
