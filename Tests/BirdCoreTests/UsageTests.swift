@@ -219,6 +219,19 @@ private func count(
                 + count(total: (1300, 0, 60), last: (300, 0, 10), "2026-12-30T15:00:09.000Z"))
         #expect(await disk.reader().read([.codex], now: now, calendar: calendar).map(\.tokens.new) == [310])
     }
+
+    /// Codex moves the file to another folder when a session is archived.
+    @Test func countsAnArchivedCodexSessionOnce() async throws {
+        let disk = Disk()
+        let folders = UsageFolders([.codex: ["\(disk.root)/codex", "\(disk.root)/archived"]])
+        let reader = UsageReader(folders: folders, names: PlaceNames(home: disk.root))
+        disk.add("codex/2026/12/30/rollout-c.jsonl", count(total: (1000, 0, 50), last: (1000, 0, 50)))
+        disk.add("archived/rollout-d.jsonl", count(total: (1000, 0, 50), last: (1000, 0, 50)))
+        #expect(await reader.read([.codex], now: now, calendar: calendar).map(\.tokens.new) == [1050, 1050])
+        try FileManager.default.moveItem(
+            atPath: "\(disk.root)/codex/2026/12/30/rollout-c.jsonl", toPath: "\(disk.root)/archived/rollout-c.jsonl")
+        #expect(await reader.read([.codex], now: now, calendar: calendar).map(\.tokens.new) == [1050, 1050])
+    }
 }
 
 @Suite struct UsageBoardTests {

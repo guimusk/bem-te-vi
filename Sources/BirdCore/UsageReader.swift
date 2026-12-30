@@ -221,7 +221,7 @@ public actor UsageReader {
             }
             // A session that starts from another copies its past at once. That was already counted there.
             if let forked = place.forkedAt, date.timeIntervalSince(forked) < 1 { return }
-            entries["\(path)#\(total.input)#\(total.output)"] = UsageEntry(
+            entries["\((path as NSString).lastPathComponent)#\(total.input)#\(total.output)"] = UsageEntry(
                 tool: .codex, date: date, place: names.name(of: place.folder), tokens: last.tokens)
         default: break
         }
