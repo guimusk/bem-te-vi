@@ -34,10 +34,14 @@ private struct BarStyleCard: View {
     @Binding var selection: BarStyle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.controlActiveState) private var window
     @State private var opened = Date.now
     @State private var hovering = false
 
     private var chosen: Bool { style == selection }
+    /// Only the chosen one and the one under the pointer, and only in the window in use: five moving at once kept
+    /// the processor busy for as long as the page was open.
+    private var moves: Bool { (chosen || hovering) && window == .key && !reduceMotion }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
 
     var body: some View {
@@ -45,8 +49,8 @@ private struct BarStyleCard: View {
             selection = style
         } label: {
             VStack(spacing: 10) {
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { time in
-                    sample(BarDemo.frame(style, at: time.date.timeIntervalSince(opened), calm: reduceMotion))
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !moves)) { time in
+                    sample(BarDemo.frame(style, at: time.date.timeIntervalSince(opened), calm: !moves))
                 }
                 .frame(height: 26)
                 HStack(spacing: 5) {
@@ -62,6 +66,8 @@ private struct BarStyleCard: View {
         }
         .buttonStyle(CardPress())
         .onHover { hovering = $0 }
+        // From the moment the first one starts: the lap opens with the bird alone.
+        .onChange(of: moves) { if moves { opened = .now.addingTimeInterval(-0.8) } }
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: chosen)
         .animation(Motion.hover, value: hovering)
         .help(style.summary)

@@ -14,19 +14,24 @@ public enum BarDemo {
         return BarScene(items: [item("a", start: 0.8, pace: 1.05), item("b", start: 3, pace: 0.8)].compactMap { $0 })
     }
 
+    /// The moments when the lap changes. Found once: the samples ask for thirty frames a second each.
+    static let changes: [(time: Double, scene: BarScene)] = {
+        var found = [(time: 0.0, scene: scene(at: 0))]
+        for i in 1...Int(length / 0.05) {
+            let now = Double(i) * 0.05
+            let next = scene(at: now)
+            if next != found.last?.scene { found.append((now, next)) }
+        }
+        return found
+    }()
+
     /// Replays the lap from the start, so any instant can be asked for, in any order.
     public static func frame(_ style: BarStyle, at time: Double, calm: Bool = false) -> BarFrame {
         // Standing still, the picture that best explains the style is the one from halfway through.
         let t = calm ? 5.2 : max(0, time).truncatingRemainder(dividingBy: length)
         var animator = BarAnimator(style: style)
-        var last = scene(at: 0)
-        animator.show(last, style: style, now: 0)
-        for i in 0...Int(t / 0.05) {
-            let now = Double(i) * 0.05
-            let next = scene(at: now)
-            guard next != last else { continue }
-            animator.show(next, style: style, now: now)
-            last = next
+        for change in changes.prefix(while: { $0.time <= t }) {
+            animator.show(change.scene, style: style, now: change.time)
         }
         animator.calm = calm
         return animator.frame(at: t)
