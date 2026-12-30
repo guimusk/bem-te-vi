@@ -132,7 +132,7 @@ h3 { font-size: 18px; line-height: 1.3; font-weight: 600; }
 .panel :is(.tool, .foot button, .head button):active { scale: 0.96; transition-duration: 0.05s, 0.12s, 0.12s; }
 .foot svg { width: 15px; }
 .foot .turning svg { animation: turn 0.75s ease-in-out; }
-.foot :last-child { margin-left: auto; }
+.foot [data-do='settings'] { margin-left: auto; }
 .panel .head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; font-size: 15px; font-weight: 600; }
 .head button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: none; }
 .head button:hover { background: light-dark(#0000001a, #ffffff1a); }

@@ -180,7 +180,7 @@ export function mountInsights(form, sight, day, whisper) {
       const middle = list.map(time).sort((a, b) => a - b)[Math.floor(list.length / 2)];
       const rate = (it) => Math.round((1 - it.failed / Math.max(1, it.runs)) * 100);
       return (
-        `<ul class="stats">${stat(`${rate({ runs, failed })}%`, 'passaram')}${stat(plain(runs), 'execuções')}${stat(span(middle), 'por execução')}${stat(`${plain((runs * middle) / 3600)} h`, 'de máquina')}</ul>` +
+        `<ul class="stats">${stat(`${rate({ runs, failed })}%`, 'passaram')}${stat(plain(runs), 'execuções')}${stat(span(middle), 'por execução')}${stat(`${plain((runs * middle) / 3600)} h`, 'rodando, no total')}</ul>` +
         card('Execuções', columns(list, (it) => [['pass', it.runs - it.failed], ['fail', it.failed]], (it) => `${it.name}: ${it.runs - it.failed} passaram, ${it.failed} ${it.failed === 1 ? 'falhou' : 'falharam'}`) + '<p class="legend"><span class="pass">Passou</span><span class="fail">Falhou</span></p>') +
         `<div class="pair">${card('Tempo de cada execução', columns(list, (it) => [['', time(it)]], (it) => `${it.name}: ${span(time(it))}`))}${card('Onde mais falha', bars(Object.keys(STEPS).map((name, i) => [name, share(failed, Object.values(STEPS))[i]])))}</div>`
       );
@@ -189,7 +189,7 @@ export function mountInsights(form, sight, day, whisper) {
       const list = groups(period).map((it) => ({ ...it, opened: sum(it.days, (d) => facts(d).opened), merged: sum(it.days, (d) => facts(d).merged) }));
       const [opened, merged] = [sum(list, (it) => it.opened), sum(list, (it) => it.merged)];
       return (
-        `<ul class="stats">${stat(plain(opened), 'abertos')}${stat(plain(merged), 'com merge')}${stat('3 h 20', 'até o merge')}${stat('84', 'linhas por PR')}</ul>` +
+        `<ul class="stats">${stat(plain(opened), 'abertos')}${stat(plain(merged), 'com merge')}${stat('3 h 20', 'até o merge')}${stat(plain(Math.max(0, opened - merged)), 'ainda sem merge')}</ul>` +
         card('Merges', columns(list, (it) => [['', it.merged]], (it) => `${it.name}: ${words(it.merged, 'merge', 'merges')}, ${words(it.opened, 'PR aberto', 'PRs abertos')}`)) +
         card('Tempo até o merge', bars(Object.keys(WAITS).map((name, i) => [name, share(merged, Object.values(WAITS))[i]])))
       );
