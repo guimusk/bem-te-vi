@@ -39,6 +39,7 @@ const SYMBOLS = {
   ring:
     '<svg class="run" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true">' +
     '<circle cx="12" cy="12" r="9" opacity=".25"/><circle data-ring cx="12" cy="12" r="9" pathLength="100" transform="rotate(-90 12 12)"/></svg>',
+  translate: drawn('quiet', '<path d="M3 6h11M8.5 3.500V6M12 6c-1 4.500-4 7.500-8 9M5.500 9c1.200 2.600 3.500 4.600 6.500 5.600M12.500 21l4.300-10 4.200 10M14 17.700h5.600"/>'),
   // GitHub's own mark, untouched, from its Octicons.
   github: '<svg class="mark" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>',
 };
@@ -56,8 +57,9 @@ let news = [
     files: [['src/login/limite.ts', 88, 3], ['tests/limite.test.ts', 54, 0]],
   },
   {
-    id: 'n2', who: 'gabriel', kind: 'commit', title: 'Troca de idioma sem reiniciar', repo: 'aurora-ios', age: 18,
+    id: 'n2', who: 'gabriel', kind: 'commit', title: 'feat(idiomas): trocar de idioma sem reiniciar', repo: 'aurora-ios', age: 18,
     facts: 'feat/idiomas', text: 'A tela muda na hora, sem fechar o app.',
+    english: ['feat(idiomas): switch languages without a restart', 'The screen changes at once, without closing the app.'],
     files: [['App/Idioma.swift', 41, 12], ['App/Ajustes.swift', 9, 6]],
   },
   {
@@ -70,6 +72,16 @@ let news = [
     files: [['src/compra/botao.css', 12, 4]],
   },
 ];
+/** The one in the section about the translation. */
+const TRANSLATED = {
+  id: 'en', number: 128, who: 'joao', kind: 'merge', title: 'fix(login): pedir para esperar depois de cinco tentativas (#128)', repo: 'aurora-api', age: 6,
+  facts: 'Com merge · fix/login → main', text: 'Uma senha errada podia ser testada para sempre. Depois da quinta vez, o login agora pede para esperar um minuto.', commits: 3,
+  english: [
+    'fix(login): ask to wait after five attempts (#128)',
+    'A wrong password could be tried forever. After the fifth time, the login now asks to wait for a minute.',
+  ],
+  files: [['src/login/limite.ts', 88, 3], ['src/login/tela.tsx', 14, 11], ['tests/limite.test.ts', 54, 0]],
+};
 const COMING = [
   {
     who: 'gabriel', kind: 'commit', title: 'Animação ao abrir o menu', repo: 'aurora-ios', facts: 'feat/menu',
@@ -119,7 +131,9 @@ const link = ({ repo, number }) => `https://github.com/aurora/${repo}/pull/${num
 const note = (item) => {
   const did = item.kind === 'merge' ? 'fez merge' : 'abriu';
   const size = `+${total(item, 1)} −${total(item, 2)} em ${count(item.files.length, 'arquivo', 'arquivos')}`;
-  return [item.title, `${item.who} ${did} em ${item.repo}, ${size}`, item.text, link(item)].join('\n');
+  // What was written, not its translation.
+  const [title, text] = item.english ?? [item.title, item.text];
+  return [title, `${item.who} ${did} em ${item.repo}, ${size}`, text, link(item)].join('\n');
 };
 
 /** Copies a text, also where the page has no permission to the clipboard. */
@@ -160,17 +174,37 @@ function row(place, { id, symbol, body, details, extra = '', canCopy = false }) 
   );
 }
 
+/** Five squares split by how much was added and removed: the same as ChangeSquares, in Details.swift. */
+function squares(added, removed) {
+  const filled = Math.min(5, added + removed);
+  let green = Math.round((filled * added) / (added + removed || 1));
+  if (added) green = Math.max(1, green);
+  if (removed) green = Math.min(filled - 1, green);
+  return `<i class="squares" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < green ? 'plus' : i < filled ? 'minus' : ''}"></i>`).join('')}</i>`;
+}
+const change = (added, removed) => `<em class="change">+${added} <span>−${removed}</span>${squares(added, removed)}</em>`;
+
+/** A text and its original. Only an open item is translated, and it says so. */
+const both = (text, english) => (english ? `<span class="pt">${text}</span><span class="en" lang="en">${english}</span>` : text);
+const originals = new Set();
+const translation = ({ id, english }) =>
+  english
+    ? `<p class="translation">${SYMBOLS.translate}<span class="pt">Traduzido do inglês pelo Mac</span><span class="en">Texto original, em inglês</span>` +
+      `<button type="button" data-do="original" data-item="${id}"><span class="pt">Ver original</span><span class="en">Ver tradução</span></button></p>`
+    : '';
+
 const newsRow = (place, item) => {
-  const files = item.files.map(([name, added, removed]) => `<li><span>${name}</span><em class="good">+${added}</em><em class="bad">−${removed}</em></li>`);
+  const files = item.files.map(([name, added, removed]) => `<li><span>${name}</span>${change(added, removed)}</li>`);
+  const [title, text] = item.english ?? [];
   const size = [item.commits && count(item.commits, 'commit', 'commits'), count(item.files.length, 'arquivo', 'arquivos')];
   return row(place, {
     id: item.id,
     symbol: SYMBOLS[item.kind],
-    body: `${sides(`<b>${item.who}</b> ${ACTIONS[item.kind]}`, ago(item.age))}<p>${item.title}</p><small>${item.repo}</small>`,
+    body: `${sides(`<b>${item.who}</b> ${ACTIONS[item.kind]}`, ago(item.age))}<p>${both(item.title, title)}</p><small>${item.repo}</small>`,
     details:
-      `<p class="quiet">${item.facts}</p>${item.text ? `<p>${item.text}</p>` : ''}<ul>${files.join('')}</ul>` +
-      `<p class="quiet">${size.filter(Boolean).join(', ')}</p>`,
-    extra: item.isNew ? 'new' : '',
+      `<p class="quiet">${item.facts}</p>${item.text ? `<p>${both(item.text, text)}</p>` : ''}${translation(item)}<ul>${files.join('')}</ul>` +
+      `<p class="all quiet">${size.filter(Boolean).join(', ')}${change(total(item, 1), total(item, 2))}</p>`,
+    extra: `${item.isNew ? 'new' : ''} ${originals.has(item.id) ? 'original' : ''}`,
     canCopy: Boolean(item.number),
   });
 };
@@ -215,6 +249,7 @@ const finishedRow = (place, { id, result, repo, branch, time, jobs: list }) =>
   });
 
 function home(place) {
+  if (place.parts === 'english') return `<small class="title">Equipe</small>${newsRow(place, TRANSLATED)}`;
   const now = run.now;
   const follows = ({ repo }) => followed.has(repo);
   const hasRun = place.parts.includes('run') && followed.has('aurora-web');
@@ -322,9 +357,13 @@ export function mountPanel(box, { open = null, onSettings, say }) {
     projects: () => goTo('projects'),
     quit: () => goTo('closed'),
     settings: onSettings,
+    original({ dataset: { item } }) {
+      originals[originals.has(item) ? 'delete' : 'add'](item);
+      for (const row of document.querySelectorAll(`[data-row="${item}"]`)) row.parentElement.classList.toggle('original', originals.has(item));
+    },
     github: () => say('No app, abre a página certa no GitHub'),
     async copy({ dataset }, onlyLink) {
-      const item = news.find(({ id }) => id === dataset.item);
+      const item = [TRANSLATED, ...news].find(({ id }) => id === dataset.item);
       if (!(await copyText(onlyLink ? link(item) : note(item)))) return say('O navegador não deixou copiar');
       mark(item.id);
       say(onlyLink ? 'Só o link foi copiado' : 'Resumo e link copiados');

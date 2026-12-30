@@ -1,6 +1,7 @@
 // The page's demos. Everything runs on made-up people and projects, and follows the app's own rules and words.
 import { NOTES, REST, face, glyph, pose } from './bird.js';
 import { BarIcon, STYLES } from './bar.js';
+import { mountDay } from './day.js';
 import { addNews, clock, copyText, mountPanel, paintPanels } from './panel.js';
 import { makeRail } from './rail.js';
 import { STEPS, run } from './run.js';
@@ -265,7 +266,7 @@ document.addEventListener('keydown', ({ key }) => {
 all('[data-panel]').forEach((box) =>
   mountPanel(box, {
     say,
-    open: box.dataset.panel === 'team' ? 'n1' : null,
+    open: { team: 'n1', english: 'en' }[box.dataset.panel] ?? null,
     onSettings() {
       openPanel(false);
       $('styles').closest('.stage').scrollIntoView({ block: 'center' });
@@ -274,6 +275,8 @@ all('[data-panel]').forEach((box) =>
     },
   }),
 );
+
+mountDay($('day'), $('day-form'));
 
 // A highlight on the bar slides to the part being read.
 const links = [...$('links').children];

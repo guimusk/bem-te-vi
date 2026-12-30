@@ -8,6 +8,7 @@ The page for `bemtevi.serkover.com`, in Portuguese. Plain HTML, CSS and JavaScri
 | `public/style.css` | Its styles, for light and dark |
 | `public/page.js` | Puts the page together: the bar, the news, the notices and the menu bar icon |
 | `public/panel.js` | The app's panel, working on made-up news: a port of `PanelView.swift`, `Buttons.swift`, `CopyButton.swift` and `Clip.swift` |
+| `public/day.js` | The chart of the team's commits, a port of `CommitsChart.swift` |
 | `public/run.js` | The run the whole page follows, from the queue to the result |
 | `public/rail.js` | The bar of that run, which can be dragged |
 | `public/sounds.js` | The bird's gesture for each sound, a port of `Act.swift`, and how to play them |
