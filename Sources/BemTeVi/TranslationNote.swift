@@ -105,7 +105,8 @@ private enum MacTranslator {
         return await LanguageAvailability().status(from: english, to: portuguese)
     }
 
-    static func request() async -> TranslationSession.Configuration {
+    /// On the main actor, where the view keeps it: Xcode 16 doesn't let it come from anywhere else.
+    @MainActor static func request() async -> TranslationSession.Configuration {
         // Older versions of Xcode don't know there are two.
         #if compiler(>=6.3)
         if #available(macOS 26.4, *), await hasTheBetterOne() {
