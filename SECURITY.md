@@ -16,6 +16,9 @@ So we especially care about:
 - **The app changing something on GitHub.** It only makes `GET` requests; any other kind is a bug.
 - **Private names leaking**: repositories, branches, people and titles never leave the Mac and never
   reach the system log.
+- **Conversations leaking.** With Uso de IA on, the app reads the files where Claude Code and Codex keep their
+  sessions, which may hold anything you typed or they opened. Only the number of tokens, the time and the
+  project's name may be kept, and only in memory. It never reads their logins.
 - **Text from GitHub being trusted.** Titles, branches and names are written by other people. They are
   only ever shown as text, and only `https://github.com` links are opened.
 
