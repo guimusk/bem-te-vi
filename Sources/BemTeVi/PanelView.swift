@@ -2,7 +2,7 @@ import BirdCore
 import SwiftUI
 
 struct PanelView: View {
-    enum Page: String { case runs, projects, commits }
+    enum Page: String { case runs, projects, commits, usage }
     static let width = 380.0
 
     #if DEBUG
@@ -17,10 +17,14 @@ struct PanelView: View {
         ZStack(alignment: .top) {
             switch page {
             case .runs:
-                RunsView(choose: { turn(to: .projects) }, openCommits: { turn(to: .commits) })
-                    .transition(slide(from: -1))
+                RunsView(
+                    choose: { turn(to: .projects) }, openCommits: { turn(to: .commits) },
+                    openUsage: { turn(to: .usage) }
+                )
+                .transition(slide(from: -1))
             case .projects: ProjectsView(close: { turn(to: .runs) }).transition(slide(from: 1))
             case .commits: CommitsPage(close: { turn(to: .runs) }).transition(slide(from: 1))
+            case .usage: UsagePage(close: { turn(to: .runs) }).transition(slide(from: 1))
             }
         }
         .frame(width: Self.width)
@@ -43,7 +47,7 @@ struct PanelView: View {
 private struct RunsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let choose: () -> Void, openCommits: () -> Void
+    let choose: () -> Void, openCommits: () -> Void, openUsage: () -> Void
     /// The item showing its details. One at a time, so the list doesn't get lost.
     #if DEBUG
     @State private var expanded = UserDefaults.standard.string(forKey: "open")
@@ -120,6 +124,8 @@ private struct RunsView: View {
                 }
             }
 
+            if !model.aiTools.isEmpty { UsageSection(openDetails: openUsage) }
+
             let finished = monitor.finished.prefix(Monitor.recentLimit)
             if !finished.isEmpty {
                 SectionTitle("Últimas terminadas")
@@ -172,6 +178,7 @@ private struct RunsView: View {
                 model.monitor.refresh()
                 model.team.refresh()
                 model.commitsMonitor.refresh()
+                model.usage.refresh()
             } label: {
                 Label {
                     Text("Atualizar")

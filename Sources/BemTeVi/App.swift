@@ -119,6 +119,7 @@ final class AppModel {
     let details: DetailsReader
     let commitsMonitor: CommitsMonitor
     let reader: AnalyticsReader
+    let usage: UsageMonitor
     let singer = Singer()
     let translator = Translator()
 
@@ -170,6 +171,14 @@ final class AppModel {
     @ObservationIgnored var onLook: () -> Void = {}
     @ObservationIgnored private let me: @Sendable () async throws -> String
 
+    /// The coding agents whose tokens are counted. None at first: it reads files the person never pointed the app to.
+    var aiTools: Set<AITool> {
+        didSet {
+            guard aiTools != oldValue else { return }
+            if store.string(forKey: "demo") == nil { store.set(aiTools.map(\.rawValue).sorted(), forKey: "aiTools") }
+            usage.set(aiTools)
+        }
+    }
     /// Shows the step's name beside the icon. Off at first: when it doesn't fit, macOS hides the whole icon.
     var stepInBar: Bool { didSet { store.set(stepInBar, forKey: "stepInBar") } }
     /// How the CI appears together with the bird.
@@ -218,6 +227,8 @@ final class AppModel {
             let choice = DemoSource.commits(store)
             self.commits = choice
             let demo = DemoSource(scene: scene)
+            usage = DemoSource.usage(store)
+            aiTools = usage.tools
             me = { try await demo.me() }
             let follows = scene == "empty" ? [] : DemoSource.follows
             self.follows = follows
@@ -239,6 +250,9 @@ final class AppModel {
         let follows = FollowList.read(
             saved: store.data(forKey: "follows"), names: store.stringArray(forKey: "repos"))
         self.follows = follows
+        let tools = Set((store.stringArray(forKey: "aiTools") ?? []).compactMap(AITool.init))
+        aiTools = tools
+        usage = UsageMonitor(tools: tools)
         let source = GitHubClient()
         me = { try await source.me() }
         monitor = Monitor(repos: Self.withRuns(follows), source: source)
@@ -272,6 +286,7 @@ final class AppModel {
         monitor.start()
         team.start()
         commitsMonitor.start()
+        usage.start()
     }
 
     // MARK: - Projects
@@ -349,6 +364,7 @@ final class AppModel {
         stepInBar = false
         barStyle = BarStyle(saved: nil)
         commits.reset()
+        aiTools = []
     }
 
     // MARK: - News

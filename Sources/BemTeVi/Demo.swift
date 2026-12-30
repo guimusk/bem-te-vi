@@ -292,6 +292,46 @@ extension DemoSource {
     func pushed(since date: Date) async throws -> [String] { ["voce/receitas"] }
 }
 
+/// A made-up day of the coding agents, in thousands of tokens by hour, ending at the hour it is now.
+extension DemoSource {
+    /// `-usage both|claude|codex|empty|counting|absent`, or `real` to count what is on this Mac
+    @MainActor static func usage(_ store: UserDefaults) -> UsageMonitor {
+        let scene = store.string(forKey: "usage") ?? ""
+        let tools: Set<AITool>
+        switch scene {
+        case "": return UsageMonitor(showing: nil, tools: [])
+        case "real":
+            let real = UsageMonitor(tools: Set(AITool.allCases))
+            real.start()
+            return real
+        case "claude": tools = [.claude]
+        case "codex": tools = [.codex]
+        default: tools = Set(AITool.allCases)
+        }
+        if scene == "counting" { return UsageMonitor(showing: nil, tools: tools) }
+        let spent: [AITool: [Int]] = [
+            .claude: [60, 210, 330, 280, 90, 260, 290], .codex: [0, 40, 90, 110, 20, 70, 80],
+        ]
+        let shares = [("aurora-web", 0.62), ("aurora-api", 0.3), ("aurora-docs", 0.08)]
+        let hour = Calendar.current.component(.hour, from: .now)
+        var entries: [UsageEntry] = []
+        for (tool, list) in spent where scene != "empty" {
+            for (i, thousands) in list.enumerated() where hour - 6 + i >= 0 {
+                let date = Calendar.current.startOfDay(for: .now).addingTimeInterval(Double(hour - 6 + i) * 3600)
+                for (name, share) in shares {
+                    let new = Double(thousands) * 1000 * share
+                    let tokens = Tokens(input: Int(new * 0.9), output: Int(new * 0.1), reread: Int(new * 11))
+                    entries.append(UsageEntry(tool: tool, date: date, place: name, tokens: tokens))
+                }
+            }
+        }
+        if scene == "absent" { entries.removeAll { $0.tool == .codex } }
+        return UsageMonitor(
+            showing: UsageBoard(entries: entries, tools: tools), tools: tools, absent: scene == "absent" ? [.codex] : []
+        )
+    }
+}
+
 /// A made-up year, always the same for the same day.
 extension DemoSource {
     /// `-analytics year|rhythm|projects|runs|pulls|today -team YES -period 30|91|364 -in aurora/aurora-web`
@@ -493,6 +533,8 @@ extension DemoSource {
                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.appearance = NSAppearance(named: look == "light" ? .aqua : .darkAqua)
             panel.contentView = host
+            // A picture shouldn't change with where the pointer happens to be.
+            panel.ignoresMouseEvents = UserDefaults.standard.string(forKey: "snapshot") != nil
             panel.orderFrontRegardless()
             window = panel
             // `-snapshot file.png -wait 3` saves the panel after a few seconds and quits.

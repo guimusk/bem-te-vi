@@ -3,7 +3,7 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, alerts, projects, commits, icon, account
+    case general, alerts, projects, commits, usage, icon, account
     var id: Self { self }
 
     var title: String {
@@ -12,6 +12,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .alerts: "Avisos"
         case .projects: "Projetos"
         case .commits: "Commits"
+        case .usage: "Uso de IA"
         case .icon: "Barra de menus"
         case .account: "Conta do GitHub"
         }
@@ -23,6 +24,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .alerts: "bell"
         case .projects: "folder"
         case .commits: "chart.line.uptrend.xyaxis"
+        case .usage: "sparkle"
         case .icon: "menubar.rectangle"
         case .account: "person.crop.circle"
         }
@@ -82,6 +84,7 @@ struct SettingsView: View {
                 case .general: GeneralSettings()
                 case .alerts: AlertSettings()
                 case .commits: CommitsSettings()
+                case .usage: UsageSettings()
                 case .icon: BarSettings()
                 case .account: AccountSettings()
                 case .projects: EmptyView()
@@ -215,7 +218,7 @@ private struct GeneralSettings: View {
         SettingsGroup("Recomeçar") {
             SettingsRow(
                 "Restaurar os ajustes",
-                detail: "Tema, tradução, avisos, gráfico e ícone voltam ao padrão. Seus projetos não mudam."
+                detail: "Tema, tradução, avisos, gráfico, uso de IA e ícone voltam ao padrão. Seus projetos não mudam."
             ) {
                 Button("Restaurar…") { asking = true }
             }
@@ -225,7 +228,7 @@ private struct GeneralSettings: View {
             Button("Cancelar", role: .cancel) {}
         } message: {
             Text(
-                "Tema, tradução, avisos, silêncio, gráfico e ícone voltam ao padrão. Ficam os projetos, o que você escolheu em cada um e os colegas da comparação."
+                "Tema, tradução, avisos, silêncio, gráfico, uso de IA e ícone voltam ao padrão. Ficam os projetos, o que você escolheu em cada um e os colegas da comparação."
             )
         }
     }
@@ -422,9 +425,12 @@ private struct AccountSettings: View {
         }
         .task { await model.checkAccount() }
         SettingsGroup("Privacidade") {
-            SettingsRow("O app só lê", detail: "Fala só com o GitHub e nunca escreve nada lá.")
+            SettingsRow("O app só lê", detail: "Pela rede, fala só com o GitHub e nunca escreve nada lá.")
             SettingsRow("O acesso nunca é salvo", detail: "Vem do gh e fica na memória enquanto o app está aberto.")
             SettingsRow("Tudo fica neste Mac", detail: "Seus projetos e ajustes não vão para nenhum servidor.")
+            SettingsRow(
+                "Deste Mac, só o que você ligar",
+                detail: "Em Uso de IA, a contagem de tokens. O texto das conversas nunca é guardado.")
         }
     }
 

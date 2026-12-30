@@ -39,13 +39,14 @@ More options, in any combination:
 | `-panel light`, `-panel dark` | Opens the panel in a loose window. `-panel bar` clicks the icon |
 | `-open a1`, `-open 1-1` | Starts with that item open |
 | `-inDock NO` | Only in the menu bar, without the Dock icon and its window |
-| `-page projects`, `-page commits` | Starts on that page |
-| `-settings general` | With `-panel light` or `dark`, shows that section of the settings: `general`, `alerts`, `projects`, `commits`, `icon` or `account` |
+| `-page projects`, `-page commits`, `-page usage` | Starts on that page |
+| `-settings general` | With `-panel light` or `dark`, shows that section of the settings: `general`, `alerts`, `projects`, `commits`, `usage`, `icon` or `account` |
 | `-analytics year` | With `-panel light` or `dark`, shows that view of the analytics: `year`, `rhythm`, `projects`, `runs`, `pulls` or `today` |
 | `-team YES`, `-period 91`, `-in aurora/aurora-web` | With `-analytics`, whose work, how far back (`30`, `91` or `364`) and in which project |
 | `-tab reach`, `-search text`, `-expanded aurora/aurora-web` | With `-page projects`, what is open in it |
 | `-chart hours`, `-who me`, `-against week` | How the commits start: `climb` or `hours`; `all`, `me` or `team`; `yesterday`, `week` or `nothing` |
 | `-mates lia,joao`, `-in aurora/aurora-web`, `-outside YES`, `-likeGitHub YES` | The teammates to compare, the project that counts, the ones outside the list, and counting like GitHub with `-who me` |
+| `-usage both` | The tokens of the coding agents: `both`, `claude`, `codex`, `empty`, `counting`, `absent`, or `real` to count what is on this Mac |
 | `-filter YES`, `-all YES` | With the filter open, and with the whole list of the team |
 | `-english YES` | With `-open a1`, that item is in English, to see it being translated |
 | `-snapshot file.png -wait 3` | With `-panel`, saves a picture of it after 3 seconds and quits |
@@ -67,8 +68,8 @@ More options, in any combination:
   include pictures of the demo in light and dark.
 - **Keep it light**: the app is open all day. A new request to GitHub has to be worth its share of
   the limit, and nothing should animate while there is nothing to say.
-- **Privacy is a feature**: the app only reads, only from GitHub, and never saves or logs the token
-  or repository names. It shows work, not people: no rankings, goals or "last seen", and no history
+- **Privacy is a feature**: the app only reads, over the network only from GitHub, and never saves or logs the
+  token or repository names. From the Mac it reads only what the person turns on, and keeps numbers, never text. It shows work, not people: no rankings, goals or "last seen", and no history
   of anyone but the person using it: in Análises, the team is always everyone together. Call out any change that reads
   something new.
 

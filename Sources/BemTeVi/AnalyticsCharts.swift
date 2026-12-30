@@ -9,6 +9,8 @@ enum Tone {
         Theme.adaptive(dark: 0xFFD75A, light: 0x6D4300),
     ]
     static let gold = Theme.adaptive(dark: 0xD79F1C, light: 0xBF7C00)
+    /// What sits beside the gold without competing with it.
+    static let slate = Theme.adaptive(dark: 0x7E848C, light: 0x8B9097)
     static let good = Theme.adaptive(dark: 0x3ED46B, light: 0x1B7F3C)
     static let bad = Theme.adaptive(dark: 0xFF6259, light: 0xC4231C)
 }
@@ -214,6 +216,9 @@ struct Bars: View {
     struct Row: Identifiable {
         let name: String, count: Int
         var share: Int?
+        /// The number in other words, when the whole of it says more than anyone reads.
+        var short: String?
+        fileprivate var words: String { short ?? Say.number(count) }
         var id: String { name }
     }
     let rows: [Row]
@@ -236,7 +241,8 @@ struct Bars: View {
                         }
                     }
                     .frame(height: 9)
-                    Text(Say.number(row.count)).fontWeight(.semibold).frame(minWidth: 34, alignment: .trailing)
+                    Text(row.words).fontWeight(.semibold)
+                        .frame(minWidth: row.short == nil ? 34 : 54, alignment: .trailing)
                     if let share = row.share {
                         Text("\(share)%").foregroundStyle(Theme.muted).frame(width: 34, alignment: .trailing)
                     }
@@ -244,7 +250,7 @@ struct Bars: View {
                 .font(.system(size: 12.5)).monospacedDigit()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(row.name)
-                .accessibilityValue(Say.number(row.count) + (row.share.map { ", \($0)%" } ?? ""))
+                .accessibilityValue(row.words + (row.share.map { ", \($0)%" } ?? ""))
             }
         }
     }

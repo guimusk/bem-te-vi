@@ -31,7 +31,7 @@ cp "$(swift build -c "$mode" --show-bin-path)/BemTeVi" "$new/Contents/MacOS/"
 # Without the names only a debugger uses, the app is less than half the size.
 [ "$mode" != release ] || strip -rSTx "$new/Contents/MacOS/BemTeVi"
 cp Resources/Info.plist "$new/Contents/"
-cp Resources/*.caf Resources/github.svg "$icon" "$new/Contents/Resources/"
+cp Resources/*.caf Resources/*.svg "$icon" "$new/Contents/Resources/"
 if [ "$mode" != release ]; then
   plutil -replace CFBundleIdentifier -string io.github.guimusk.bem-te-vi.debug "$new/Contents/Info.plist"
 fi
