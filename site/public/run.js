@@ -27,6 +27,10 @@ export const makeRun = () => ({
   playing: true,
   fails: false,
   held: false,
+  /** Held without being dragged: everything stays exactly where it was. */
+  frozen: false,
+  /** How many runs in a row ended the same way. */
+  streak: 0,
   isBack: false,
   rest: 0,
 
@@ -53,6 +57,7 @@ export const makeRun = () => ({
   },
 
   tick(dt) {
+    if (this.frozen) return;
     if (this.playing && !this.held) this.advance(dt);
     const goal = Math.min(this.want, this.end);
     const pull = this.held ? 19 : this.isBack ? 5 : 9;
@@ -68,7 +73,10 @@ export const makeRun = () => ({
   advance(dt) {
     if (this.isBack) {
       this.rest += this.at < 0.3 ? dt : 0;
-      if (this.rest > IDLE) Object.assign(this, { isBack: false, fails: !this.fails, rest: 0 });
+      if (this.rest > IDLE) {
+        Object.assign(this, { isBack: false, rest: 0 });
+        this.draw();
+      }
     } else if (this.want >= this.end) {
       this.rest += dt;
       if (this.rest > SEEN) Object.assign(this, { isBack: true, want: 0, rest: 0 });
@@ -78,6 +86,24 @@ export const makeRun = () => ({
       const into = (this.want - EDGES[step]) / STEPS[step][1];
       this.want = Math.min(this.end, this.want + dt * 9.5 * (1.7 - 1.25 * into));
     }
+  },
+
+  /** Draws how the next run ends. By chance, but never the same way three times in a row. */
+  draw() {
+    const fails = this.streak > 1 ? !this.fails : Math.random() < 0.5;
+    this.streak = fails === this.fails ? this.streak + 1 : 1;
+    this.fails = fails;
+  },
+
+  hold() {
+    Object.assign(this, { held: true, frozen: true, speed: 0 });
+  },
+  drag(moment) {
+    this.frozen = false;
+    this.go(moment);
+  },
+  release() {
+    Object.assign(this, { held: false, frozen: false });
   },
 
   /** Goes to a moment picked by hand. */

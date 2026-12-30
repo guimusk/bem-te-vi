@@ -102,48 +102,41 @@ function paintRun(now) {
   const { state, title, time } = run.now;
   if ($('step').textContent !== title) $('step').textContent = title;
   $('step').className = { passed: 'good', failed: 'bad' }[state] ?? '';
-  $('time').textContent = time;
-  // While it is held, the handle is where the finger is, and the drawing goes after it.
-  if (!run.held) $('moment').value = run.at;
-  $('moment').setAttribute('aria-valuetext', title);
-  $('play').textContent = run.playing ? 'Pausar' : 'Tocar';
-  $('passes').setAttribute('aria-pressed', !run.fails);
-  $('fails').setAttribute('aria-pressed', run.fails);
+  $('time').textContent = run.held ? 'Pausado' : time;
   if (inSight.has($('scene'))) drawRail(railWidth, now, calm.matches);
 
   if (state === before) return;
   const isOver = state === 'passed' || state === 'failed';
   if (isOver) lastFailed = run.fails;
-  if (isOver && before === 'running' && run.playing) announce(`aurora-web: ${run.fails ? 'falhou' : 'passou'} em ${time}`);
-  if (state === 'running' && before === 'queued' && run.playing) announce('aurora-web: começou a rodar');
+  if (isOver && before === 'running' && run.playing && !run.held) announce(`aurora-web: ${run.fails ? 'falhou' : 'passou'} em ${time}`);
+  if (state === 'running' && before === 'queued' && run.playing && !run.held) announce('aurora-web: começou a rodar');
   before = state;
 }
 
-function goTo(moment) {
-  run.playing = false;
-  run.go(moment);
+// Holding the bar pauses the run, dragging it goes to another moment, and letting go carries on from there.
+let grip;
+$('hold').onpointerdown = (event) => {
+  if (event.button) return;
+  event.target.setPointerCapture(event.pointerId);
+  grip = { x: event.clientX, at: Math.min(run.at, run.end) };
+  run.hold();
+};
+$('hold').onpointermove = ({ clientX }) => {
+  // A finger is never quite still.
+  if (!run.held || !grip || (run.frozen && Math.abs(clientX - grip.x) < 6)) return;
+  run.drag(Math.min(run.end, grip.at + ((clientX - grip.x) / railWidth) * 100));
+};
+$('hold').onkeydown = ({ key }) => {
+  if (key === ' ' || key === 'Enter') run.hold();
+};
+for (const name of ['lostpointercapture', 'pointercancel', 'keyup', 'blur']) {
+  $('hold').addEventListener(name, () => {
+    grip = null;
+    run.release();
+  });
 }
-$('moment').oninput = ({ target }) => goTo(Number(target.value));
-$('moment').onpointerdown = () => (run.held = true);
-for (const name of ['pointerup', 'pointercancel']) addEventListener(name, () => (run.held = false));
-// A tenth at a time is right for a finger and too little for a key.
-$('moment').onkeydown = (event) => {
-  const way = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
-  if (!way) return;
-  event.preventDefault();
-  goTo(Math.min(run.want, run.end) + 2 * way);
-};
-$('play').onclick = () => {
-  run.playing = !run.playing;
-  if (run.playing && run.want >= run.end) run.go(0);
-};
-const choose = (fails) => () => {
-  // Before the tests, where both stories are still the same.
-  run.go(Math.min(run.want, 56));
-  run.fails = fails;
-};
-$('passes').onclick = choose(false);
-$('fails').onclick = choose(true);
+// A long press on a phone would open a menu.
+$('hold').oncontextmenu = (event) => event.preventDefault();
 
 let last = 0;
 let lastIcons = 0;
@@ -331,6 +324,7 @@ const starter = new IntersectionObserver((entries) => {
   if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
   starter.disconnect();
   run.playing = !calm.matches;
+  run.draw();
   run.go(24);
   run.jump();
 });
