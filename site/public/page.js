@@ -2,7 +2,7 @@
 import { REST, face, glyph } from './bird.js';
 import { BarIcon, STYLES } from './bar.js';
 import { mountInsights } from './insights.js';
-import { heatSign } from './load.js';
+import { macSign } from './load.js';
 import { clock, copyText, mountPanel, paintPanels } from './panel.js';
 import { makeMac } from './mac.js';
 import { makeRail } from './rail.js';
@@ -255,20 +255,21 @@ document.addEventListener('keydown', ({ key }) => {
 });
 for (const box of all('[data-panel]:not(#mac-panel)')) {
   const { panel: parts } = box.dataset;
+  // What the menu bar above it says beside the bird.
+  const sign = box.parentElement.querySelector('[data-sign]');
   const panel = mountPanel(box, {
     say,
+    onMac: (mac) => sign && (sign.innerHTML = macSign(mac) || limitSign(mac.limits)),
     open: { english: 'en', load: 'tests' }[parts] ?? null,
     page: { usage: 'usage', load: 'load' }[parts],
     onSettings: openStyles,
   });
-  // The choice above the panel changes it, and what the menu bar says beside the bird.
+  // The choice above the panel changes it.
   const form = box.closest('.in')?.querySelector('form.seg');
   if (!form) continue;
   const choose = () => {
     const { limits = 'plenty', heat } = Object.fromEntries(new FormData(form));
-    const isHot = heat === 'hot';
-    panel.set({ limits, isHot });
-    form.parentElement.nextElementSibling.querySelector('[data-sign]').innerHTML = heatSign(isHot) || limitSign(limits);
+    panel.set({ limits, isHot: heat === 'hot' });
   };
   form.addEventListener('change', choose);
   choose();
