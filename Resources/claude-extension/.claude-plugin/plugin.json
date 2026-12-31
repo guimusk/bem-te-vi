@@ -1,0 +1,6 @@
+{
+  "name": "bem-te-vi",
+  "version": "1.0.0",
+  "description": "Tells the Bem-te-vi app how much of the plan's limit is used. Only percentages and times, and only on this Mac.",
+  "license": "MIT"
+}

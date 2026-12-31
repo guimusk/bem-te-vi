@@ -177,12 +177,40 @@ enum UsageLine {
                 case last = "last_token_usage"
             }
         }
+        struct Limits: Decodable {
+            struct Window: Decodable {
+                let used: Double, minutes: Int?, renews: Double?
+                enum CodingKeys: String, CodingKey {
+                    case used = "used_percent"
+                    case minutes = "window_minutes"
+                    case renews = "resets_at"
+                }
+            }
+            let id: String?, primary: Window?, secondary: Window?
+            enum CodingKeys: String, CodingKey {
+                case id = "limit_id"
+                case primary, secondary
+            }
+
+            /// Some models have a limit of their own, under another name: only the plan's counts.
+            func limit(readAt date: Date) -> PlanLimit? {
+                guard id == nil || id == "codex" else { return nil }
+                let windows = [primary, secondary].compactMap { window -> PlanLimit.Window? in
+                    guard let window, let minutes = window.minutes, minutes > 0, let renews = window.renews else {
+                        return nil
+                    }
+                    return .init(minutes: minutes, used: window.used, renews: Date(timeIntervalSince1970: renews))
+                }
+                return windows.isEmpty ? nil : PlanLimit(readAt: date, windows: windows)
+            }
+        }
         struct Payload: Decodable {
-            let type: String?, cwd: String?, info: Info?, parent: String?
+            let type: String?, cwd: String?, info: Info?, parent: String?, limits: Limits?
             // The same names may hold something else in the other kinds of line.
             enum Key: String, CodingKey {
                 case type, cwd, info
                 case parent = "forked_from_id"
+                case limits = "rate_limits"
             }
             init(from decoder: any Decoder) throws {
                 let box = try decoder.container(keyedBy: Key.self)
@@ -190,6 +218,7 @@ enum UsageLine {
                 cwd = try? box.decode(String.self, forKey: .cwd)
                 info = try? box.decode(Info.self, forKey: .info)
                 parent = try? box.decode(String.self, forKey: .parent)
+                limits = try? box.decode(Limits.self, forKey: .limits)
             }
         }
         let type: String, timestamp: String?, payload: Payload?

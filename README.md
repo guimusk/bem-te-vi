@@ -117,6 +117,9 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
 - How many tokens Claude Code and Codex used today on this Mac, by hour and by project.
 - Counts what was sent for the first time and what was written. What is read again from the cache is told apart,
   because it would hide everything else.
+- How much of the plan's limit is left, when it renews and, if it won't last at this pace, when it ends. Codex writes it
+  in its own sessions. Claude Code tells it through a small extension the app adds when you ask.
+- With 20% or less left, the menu bar says so beside the bird, and the panel at the top.
 - Off until you turn on each one in **Ajustes** (Settings), under **Uso de IA**. See [Privacy](#privacy) for what is
   read.
 
@@ -194,6 +197,11 @@ bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or use
   Codex already keep on this Mac (`~/.claude/projects` and `~/.codex/sessions`) and keeps the number of tokens, the
   time and the project's name, found by the folder and its `.git`. The conversations are in the same files: their text
   is dropped as each line is read, and never saved, logged or sent. The count is held in memory and gone when you quit.
+- **It learns Claude Code's limit only if you turn it on**, in the same place. The app then puts a small extension in
+  `~/.claude/skills/bem-te-vi` ([its source](Resources/claude-extension/hooks/register.ts)). After each answer, Claude
+  Code runs it and it writes how much of the limit is used and when it renews, nothing else, in
+  `~/Library/Application Support/Bem-te-vi`. No login is read, nothing is asked over the network and your own settings
+  aren't touched. Turning it off deletes both.
 - **Translations are made by macOS on this Mac.** The text goes nowhere else.
 - **It keeps almost nothing.** The projects you follow, the teammates you compare with and your settings
   stay in the app's preferences on this Mac. What the team did is held in memory and gone when you quit.
@@ -228,7 +236,10 @@ See [SECURITY.md](SECURITY.md) for what we care about most.
   under its usual name, `ci/woodpecker`.
 - The tokens are the ones of sessions on this Mac, from the files each agent writes. Their format isn't documented and
   may change. The first count of a busy day takes a few seconds, and then only what is added is read.
-- Codex is counted by what its source code writes, and hasn't been checked against a real session yet.
+- Codex is counted by what its source code writes, and hasn't been checked against a real session yet. The same goes
+  for its limit.
+- The limits are as fresh as the last answer on this Mac: what you use elsewhere shows up only with the next one. Claude
+  Code tells its limit only in subscription plans, and only in sessions opened after you turned it on.
 - Only github.com for now, not GitHub Enterprise Server. A pull request from a fork shows up when it
   is opened, but later pushes to the fork don't.
 
@@ -278,6 +289,7 @@ Sources/BirdCore/        What the app knows, without any interface
   Usage.swift            Today's tokens of the coding agents: what is kept of their files, and the numbers shown
   UsageReader.swift      Reads those files, only today's part and then only what is added
   UsageMonitor.swift     Counts again when macOS says a file changed
+  Limits.swift           How much is left of each plan, and the extension that lets Claude Code tell it
   Follow.swift           The projects on the list, and what the person wants from each
   Catalog.swift          The projects within reach, to pick from
   Monitor.swift          Follows GitHub Actions and Woodpecker
@@ -295,7 +307,7 @@ Sources/BemTeVi/         The app
   PanelView.swift        The panel
   CommitsView.swift      Today's commits in the panel, their page, filter and settings
   CommitsChart.swift     The two charts, drawn by hand
-  UsageView.swift        The tokens in the panel, their page and settings
+  UsageView.swift        The tokens and the limits in the panel, their page and settings
   AnalyticsWindow.swift  The window of the analytics
   AnalyticsView.swift    Its six views
   AnalyticsCharts.swift  Their heat maps, columns and bars, drawn by hand

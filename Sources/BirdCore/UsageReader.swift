@@ -45,6 +45,9 @@ public actor UsageReader {
     private var entries: [String: UsageEntry] = [:]
     private var day: DateInterval?
     private var tools: Set<AITool> = []
+    /// The last one Codex wrote down, from any day.
+    public private(set) var codexLimit: PlanLimit?
+    private var lookedBack = false
     private let decoder = JSONDecoder()
     /// How much was read since the app opened, to keep an eye on it.
     private(set) var bytes = 0
@@ -71,6 +74,7 @@ public actor UsageReader {
             entries = entries.filter { tools.contains($0.value.tool) }
             places = places.filter { tools.contains($0.value.tool) }
             self.tools = tools
+            if !tools.contains(.codex) { (codexLimit, lookedBack) = (nil, false) }
         }
         for tool in tools {
             let roots = folders.existing(tool)
@@ -81,8 +85,38 @@ public actor UsageReader {
                 // Each file leaves its own garbage behind, and there may be hundreds.
                 autoreleasepool { read(path, tool, today) }
             }
+            if tool == .codex, codexLimit == nil, !lookedBack, !Task.isCancelled { lookBack(roots, today) }
         }
         return Array(entries.values)
+    }
+
+    /// With nothing from today, the limit is at the end of the last session there was.
+    private func lookBack(_ roots: [String], _ today: DateInterval) {
+        lookedBack = true
+        let last = files(in: roots, since: today.start.addingTimeInterval(-31 * 86400)).map { path in
+            var info = stat()
+            return (path: path, time: lstat(path, &info) == 0 ? info.st_mtimespec.tv_sec : 0)
+        }.max { $0.time < $1.time }
+        guard let last else { return }
+        let file = open(last.path, O_RDONLY | O_NOFOLLOW)
+        guard file >= 0 else { return }
+        defer { close(file) }
+        var info = stat()
+        guard fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return }
+        var offset = max(0, Int(info.st_size) - Self.piece)
+        lines(of: file, from: &offset, to: Int(info.st_size), with: Self.limitsMark) { line in
+            guard let read = try? self.decoder.decode(UsageLine.Codex.self, from: line), read.type == "event_msg",
+                read.payload?.type == "token_count"
+            else { return }
+            self.take(read.payload?.limits, UsageLine.date(read.timestamp))
+        }
+    }
+
+    private func take(_ limits: UsageLine.Codex.Limits?, _ date: Date?) {
+        guard let date, let limit = limits?.limit(readAt: date), date >= codexLimit?.readAt ?? .distantPast else {
+            return
+        }
+        codexLimit = limit
     }
 
     private func files(in roots: [String], since start: Date) -> [String] {
@@ -130,6 +164,7 @@ public actor UsageReader {
     // MARK: - Lines
 
     private static let usageMark = Data(#""usage":{"#.utf8)
+    private static let limitsMark = Data(#""rate_limits":{"#.utf8)
     private static let answerMark = Data(#""type":"assistant""#.utf8)
     private static let codexMarks = ["token_count", "session_meta", "turn_context"].map { Data("\"\($0)\"".utf8) }
     private static let piece = 1 << 20
@@ -213,14 +248,16 @@ public actor UsageReader {
             if payload.parent != nil, place.forkedAt == nil { place.forkedAt = date }
         case "turn_context": if let folder = payload.cwd { place.folder = folder }
         case "event_msg" where payload.type == "token_count":
+            // A session that starts from another copies its past at once. That was already counted there.
+            let isCopy = place.forkedAt.map { forked in date.map { $0.timeIntervalSince(forked) < 1 } ?? true } ?? false
+            if !isCopy { take(payload.limits, date) }
             // It repeats the count when only the limits change.
             guard let total = payload.info?.total, total != place.total else { return }
             place.total = total
             guard let date, date >= today.start, date < today.end, let last = payload.info?.last else {
                 return
             }
-            // A session that starts from another copies its past at once. That was already counted there.
-            if let forked = place.forkedAt, date.timeIntervalSince(forked) < 1 { return }
+            if isCopy { return }
             entries["\((path as NSString).lastPathComponent)#\(total.input)#\(total.output)"] = UsageEntry(
                 tool: .codex, date: date, place: names.name(of: place.folder), tokens: last.tokens)
         default: break

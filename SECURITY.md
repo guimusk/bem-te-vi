@@ -19,6 +19,8 @@ So we especially care about:
 - **Conversations leaking.** With Uso de IA on, the app reads the files where Claude Code and Codex keep their
   sessions, which may hold anything you typed or they opened. Only the number of tokens, the time and the
   project's name may be kept, and only in memory. It never reads their logins.
+- **The Claude Code extension doing more than it says.** Added only when the person asks, it may write the
+  percentages and times of the plan's limit in one file on this Mac. It never looks at prompts, answers, tools or files.
 - **Text from GitHub being trusted.** Titles, branches and names are written by other people. They are
   only ever shown as text, and only `https://github.com` links are opened.
 
