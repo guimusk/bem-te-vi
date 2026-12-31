@@ -106,6 +106,7 @@ private struct RunsView: View {
                 NoticeView(notice: notice).transition(.blurReplace)
             }
             if model.isHot { HeatNotice().transition(.blurReplace) }
+            if let task = model.load.pausedTask { PausedNotice(task: task).transition(.blurReplace) }
             if let low = model.usage.low { LowLimitNotice(low: low).transition(.blurReplace) }
 
             if model.commits.isShown, !model.follows.isEmpty { CommitsSection(openDetails: openCommits) }

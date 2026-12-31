@@ -30,8 +30,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openSettings() { settings?.show() }
 
-    /// Nothing stays slow without someone to put it back.
+    /// Nothing stays slow or paused without someone to put it back.
     func applicationWillTerminate(_ notification: Notification) { model?.load.restoreAll() }
+
+    private var goodbye: DispatchSourceSignal?
+    /// Closed by a command, macOS wouldn't call the one above.
+    private func listenForGoodbye() {
+        // Not ignored, which the programs this one starts would inherit.
+        signal(SIGTERM) { _ in }
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        source.activate()
+        goodbye = source
+    }
 
     /// A click on the Dock icon, or opening the app again from the Finder or Spotlight: with the menu bar icon
     /// hidden behind the notch, there would be no other way in.
@@ -78,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        listenForGoodbye()
         let model = AppModel()
         self.model = model
         let item = StatusItem(model: model)
@@ -199,6 +211,18 @@ final class AppModel {
             if !slowsTasks { load.restoreAll() }
         }
     }
+    /// Offers to pause one too. Off at first: what is paused doesn't answer until it goes on.
+    var pausesTasks: Bool {
+        didSet {
+            keep(pausesTasks, "pausesTasks")
+            if !pausesTasks { load.restoreAll() }
+        }
+    }
+    enum TaskPower: CaseIterable { case show, slow, pause }
+    var taskPower: TaskPower {
+        get { !slowsTasks ? .show : pausesTasks ? .pause : .slow }
+        set { (slowsTasks, pausesTasks) = (newValue != .show, newValue == .pause) }
+    }
     var isHot: Bool { load.isOn && warnsHeat && load.heat.matters }
     /// The demo's choices can't stay for the next time.
     private func keep(_ value: Bool, _ key: String) {
@@ -233,6 +257,7 @@ final class AppModel {
         store.register(defaults: ["warnsHeat": true, "slowsTasks": true])
         warnsHeat = store.bool(forKey: "warnsHeat")
         slowsTasks = store.bool(forKey: "slowsTasks")
+        pausesTasks = store.bool(forKey: "pausesTasks")
         notifyTeam = store.bool(forKey: "notifyTeam")
         muted = MutedCues.read(
             saved: store.stringArray(forKey: "mutedSounds"), teamSound: store.object(forKey: "teamSound") as? Bool)
@@ -292,9 +317,11 @@ final class AppModel {
             })
         let readsLoad = store.bool(forKey: "readsLoad")
         self.readsLoad = readsLoad
-        load = LoadMonitor(isOn: readsLoad, slowed: store.stringArray(forKey: "slowed") ?? []) {
-            UserDefaults.standard.set($0, forKey: "slowed")
-        }
+        load = LoadMonitor(
+            isOn: readsLoad, slowed: store.stringArray(forKey: "slowed") ?? [],
+            paused: store.stringArray(forKey: "paused") ?? [],
+            save: { UserDefaults.standard.set($0, forKey: "slowed") },
+            savePaused: { UserDefaults.standard.set($0, forKey: "paused") })
         let source = GitHubClient()
         me = { try await source.me() }
         monitor = Monitor(repos: Self.withRuns(follows), source: source)
@@ -425,7 +452,7 @@ final class AppModel {
         if usage.isLinked { usage.link(false) }
         readsLoad = false
         warnsHeat = true
-        slowsTasks = true
+        taskPower = .slow
     }
 
     // MARK: - News

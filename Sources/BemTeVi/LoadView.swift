@@ -39,6 +39,7 @@ struct LoadSection: View {
 
     private func small(_ board: MacBoard) -> String {
         let heat = "calor \(model.load.heat.words.lowercased())"
+        if let paused = model.load.pausedTask { return "\(paused.name): pausado · \(heat)" }
         if let slowed = board.tasks.first(where: \.isSlowed) { return "\(slowed.name): desacelerado · \(heat)" }
         guard let top = board.heaviest else { return "Nada pesando · \(heat)" }
         return "\(top.name): \(Words.load(top.load)) · \(heat)"
@@ -160,13 +161,20 @@ private struct TaskRow: View {
     let task: MacTask, order: MacBoard.Order
     @Binding var isOpen: Bool
     @State private var hover = false
+    /// Pausing asks first, right here.
+    #if DEBUG
+    @State private var asking = UserDefaults.standard.bool(forKey: "asking")
+    #else
+    @State private var asking = false
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
+                asking = false
                 withAnimation(reduceMotion ? nil : Motion.change) { isOpen.toggle() }
             } label: {
-                LoadLine(name: task.name, detail: detail, isSlowed: task.isSlowed, number: number) {
+                LoadLine(name: task.name, detail: detail, hold: task.hold, number: number) {
                     TaskIcon(kind: task.kind)
                 } end: {
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
@@ -185,11 +193,7 @@ private struct TaskRow: View {
                 VStack(alignment: .leading, spacing: 9) {
                     Text(about).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if task.isSlowed {
-                        Button("Voltar ao normal", systemImage: "hare") { model.load.restore(task) }
-                    } else if task.kept == nil, model.slowsTasks {
-                        Button("Desacelerar", systemImage: "tortoise") { model.load.slow(task) }
-                    }
+                    HStack(spacing: 6) { actions }
                 }
                 .buttonStyle(PillButton())
                 .padding(.leading, 34).padding(.trailing, 12).padding(.bottom, 10)
@@ -207,13 +211,50 @@ private struct TaskRow: View {
         .animation(Motion.hover, value: hover)
     }
 
+    private var mayPause: Bool { model.pausesTasks && model.slowsTasks && task.canPause }
+
+    @ViewBuilder private var actions: some View {
+        if task.isPaused {
+            Button("Continuar", systemImage: "play.fill") { model.load.restore(task) }
+        } else if asking, mayPause {
+            Button("Pausar agora", systemImage: "pause.fill") {
+                asking = false
+                model.load.pause(task)
+            }
+            .buttonStyle(PillButton(weight: .strong))
+            Button("Cancelar") { ask(false) }.buttonStyle(PillButton(weight: .quiet))
+        } else {
+            if task.isSlowed {
+                Button("Voltar ao normal", systemImage: "hare") { model.load.restore(task) }
+            } else if task.kept == nil, model.slowsTasks {
+                Button("Desacelerar", systemImage: "tortoise") { model.load.slow(task) }
+            }
+            if mayPause { Button("Pausar…", systemImage: "pause") { ask(true) } }
+        }
+    }
+
+    private func ask(_ on: Bool) { withAnimation(reduceMotion ? nil : Motion.change) { asking = on } }
+
+    /// What may go wrong, before it does.
+    private var risk: String {
+        let risk =
+            task.kind == .work(.server)
+            ? "O servidor não responde enquanto isso." : "O que tem tempo limite pode falhar na volta."
+        return "Para na hora, até você continuar. \(risk) A aba do terminal dele espera junto."
+    }
+
     private var number: String { order == .load ? Words.load(task.load) : Words.memory(task.memory) }
     private var detail: String {
         "\(task.detail) · \(order == .load ? Words.memory(task.memory) : Words.load(task.load))"
     }
 
     private var about: String {
-        if model.load.refused == task.id { return "O macOS não deixou desacelerar este." }
+        if model.load.refused == task.id { return "O macOS não deixou mexer neste." }
+        if task.isPaused {
+            return
+                "Parado, mas ainda na memória. Continua de onde estava quando você quiser ou ao fechar o Bem-te-vi."
+        }
+        if asking, mayPause { return risk }
         if task.isSlowed {
             return
                 "Continua trabalhando, só com o que os outros não usam. Volta ao normal quando você quiser ou ao fechar o Bem-te-vi."
@@ -237,7 +278,7 @@ private struct TaskRow: View {
 private struct PlainRow: View {
     let symbol: String, name: String, detail: String, load: Double
     var body: some View {
-        LoadLine(name: name, detail: detail, isSlowed: false, number: Words.load(load)) {
+        LoadLine(name: name, detail: detail, hold: nil, number: Words.load(load)) {
             Image(systemName: symbol).foregroundStyle(.secondary)
         } end: {
             Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).hidden()
@@ -248,7 +289,7 @@ private struct PlainRow: View {
 }
 
 private struct LoadLine<Icon: View, End: View>: View {
-    let name: String, detail: String, isSlowed: Bool, number: String
+    let name: String, detail: String, hold: MacTask.Hold?, number: String
     @ViewBuilder let icon: Icon
     @ViewBuilder let end: End
     var body: some View {
@@ -257,9 +298,9 @@ private struct LoadLine<Icon: View, End: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 4) {
-                    if isSlowed {
-                        Image(systemName: "tortoise.fill")
-                        Text("Desacelerado ·")
+                    if let hold {
+                        Image(systemName: hold == .paused ? "pause.fill" : "tortoise.fill")
+                        Text(hold == .paused ? "Pausado ·" : "Desacelerado ·")
                     }
                     Text(detail).lineLimit(1).truncationMode(.tail)
                 }
@@ -331,6 +372,28 @@ struct HeatNotice: View {
     }
 }
 
+/// At the top of the panel while something is paused, so nobody forgets it.
+struct PausedNotice: View {
+    @Environment(AppModel.self) private var model
+    let task: MacTask
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "pause.fill").foregroundStyle(.secondary).frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                Text("Pausado").font(.caption).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button("Continuar") { model.load.restore(task) }.buttonStyle(PillButton()).fixedSize()
+                .accessibilityLabel("Continuar \(task.name)")
+        }
+        .padding(10)
+        .background(Theme.surface, in: .rect(cornerRadius: 8))
+        .padding(.horizontal, 10).padding(.top, 6)
+    }
+}
+
 struct LoadSettings: View {
     @Environment(AppModel.self) private var model
     private static let kept = [
@@ -356,11 +419,17 @@ struct LoadSettings: View {
         SettingsGroup(
             "Tarefas",
             note:
-                "Desacelerar deixa a tarefa só com o que os outros não usam. Ela continua, e volta ao normal com um clique ou ao fechar o app. Nada acontece sozinho."
+                "Desacelerar deixa a tarefa só com o que os outros não usam. Pausar interrompe testes, servidores, compilações e o que você abriu no terminal, até você continuar. Tudo volta com um clique ou ao fechar o app, e nada acontece sozinho."
         ) {
-            SettingsRow("O que o app pode fazer") {
-                CapsuleChoice(title: "O que o app pode fazer", choices: [false, true], selection: $model.slowsTasks) {
-                    $0 ? "Desacelerar" : "Só mostrar"
+            SettingsRow("O app pode") {
+                CapsuleChoice(
+                    title: "O que o app pode fazer", choices: AppModel.TaskPower.allCases, selection: $model.taskPower
+                ) {
+                    switch $0 {
+                    case .show: "Só mostrar"
+                    case .slow: "Desacelerar"
+                    case .pause: "Também pausar"
+                    }
                 }
             }
             .disabled(!model.readsLoad)

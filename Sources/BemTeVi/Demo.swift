@@ -357,15 +357,15 @@ extension DemoSource {
 
 /// A made-up Mac at work.
 extension DemoSource {
-    /// `-load normal|hot|slowed|tight|calm|reading`, or `real` to look at this Mac
+    /// `-load normal|hot|slowed|paused|tight|calm|reading`, or `real` to look at this Mac
     @MainActor static func load(_ store: UserDefaults) -> LoadMonitor {
         let scene = store.string(forKey: "load") ?? ""
         switch scene {
         case "": return LoadMonitor(showing: nil, isOn: false)
         case "reading": return LoadMonitor(showing: nil, isOn: true)
         case "real":
-            // It shows and slows for real, but nothing is written for the next time.
-            let real = LoadMonitor(isOn: true, slowed: []) { _ in }
+            // It shows, slows and pauses for real, but nothing is written for the next time.
+            let real = LoadMonitor(isOn: true, slowed: [], paused: [], save: { _ in }, savePaused: { _ in })
             real.start()
             return real
         case "calm": return LoadMonitor(showing: MacBoard(load: 4, tasks: [], system: 3), isOn: true)
@@ -373,23 +373,27 @@ extension DemoSource {
         }
         func task(
             _ id: String, _ kind: MacTask.Kind, _ name: String, _ detail: String, _ load: Double, _ memory: Double,
-            kept: MacTask.Kept? = nil
+            kept: MacTask.Kept? = nil, canPause: Bool = false
         ) -> MacTask {
-            MacTask(
-                id: id, kind: kind, name: name, detail: detail, load: load, memory: UInt64(memory * 1_073_741_824),
-                processes: [], isSlowed: scene == "slowed" && id == "tests", kept: kept)
+            let hold: MacTask.Hold? =
+                id != "tests" ? nil : scene == "slowed" ? .slowed : scene == "paused" ? .paused : nil
+            return MacTask(
+                id: id, kind: kind, name: name, detail: detail, load: hold == .paused ? 0 : load,
+                memory: UInt64(memory * 1_073_741_824), processes: [], hold: hold, kept: kept, canPause: canPause)
         }
         let tasks = [
-            task("tests", .work(.tests), "Testes do aurora-web", "vitest, 6 processos", 34, 2.1),
+            task("tests", .work(.tests), "Testes do aurora-web", "vitest, 6 processos", 34, 2.1, canPause: true),
             task("simulator", .simulator, "Simulador", "11 processos", 12, 3.4),
             task("claude", .agent(.claude), "Claude Code", "3 processos", 6, 0.9, kept: .agent),
-            task("server", .work(.server), "Servidor do aurora-web", "vite, 2 processos", 4, 0.6),
+            task("server", .work(.server), "Servidor do aurora-web", "vite, 2 processos", 4, 0.6, canPause: true),
             task(
                 "terminal", .app("/System/Applications/Utilities/Terminal.app"), "Terminal", "4 processos", 1.2, 0.2,
                 kept: .tool),
         ]
         return LoadMonitor(
-            showing: MacBoard(load: scene == "hot" ? 91 : 68, tasks: tasks, others: 1.8, othersCount: 14, system: 9),
+            showing: MacBoard(
+                load: scene == "hot" ? 91 : scene == "paused" ? 34 : 68, tasks: tasks, others: 1.8, othersCount: 14,
+                system: 9),
             isOn: true, heat: scene == "hot" ? .hot : .normal, memory: scene == "tight" ? .tight : .plenty)
     }
 }
@@ -519,8 +523,10 @@ extension DemoSource {
             .init(items: (0..<6).map { run("\($0)", $0) }), .init(items: [run("a", 3)], title: "Tests"),
         ]
         // With `-usage` and `-limit`, a limit near its end too. With `-load hot`, the heat.
-        let isHot = DemoSource.load(.standard).heat.matters
-        let sign = isHot ? BarSign.hot : DemoSource.usage(.standard).low.map(BarSign.low)
+        // With `-load paused`, the pause.
+        let load = DemoSource.load(.standard)
+        let low = DemoSource.usage(.standard).low.map(BarSign.low)
+        let sign = load.heat.matters ? BarSign.hot : low ?? load.pausedTask.map { .paused($0.name) }
         let zoom: CGFloat = 3
         let cell = NSSize(width: 300, height: 84)
         let sheet = NSImage(size: NSSize(width: 7 * cell.width, height: 20 * cell.height), flipped: true) { _ in

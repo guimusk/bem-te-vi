@@ -48,7 +48,7 @@ More options, in any combination:
 | `-mates lia,joao`, `-in aurora/aurora-web`, `-outside YES`, `-likeGitHub YES` | The teammates to compare, the project that counts, the ones outside the list, and counting like GitHub with `-who me` |
 | `-usage both` | The tokens of the coding agents: `both`, `claude`, `codex`, `empty`, `counting`, `absent`, or `real` to count what is on this Mac |
 | `-limit week` | With `-usage`, how much is left: `week`, `five`, `low`, `spent`, `old` or `waiting` |
-| `-load normal` | Who weighs on the Mac: `normal`, `hot`, `slowed`, `tight`, `calm`, `reading`, or `real` to look at this one. In `real`, slowing down is real too |
+| `-load normal` | Who weighs on the Mac: `normal`, `hot`, `slowed`, `paused`, `tight`, `calm`, `reading`, or `real` to look at this one. In `real`, slowing down and pausing are real too |
 | `-filter YES`, `-all YES` | With the filter open, and with the whole list of the team |
 | `-english YES` | With `-open a1`, that item is in English, to see it being translated |
 | `-snapshot file.png -wait 3` | With `-panel`, saves a picture of it after 3 seconds and quits |
