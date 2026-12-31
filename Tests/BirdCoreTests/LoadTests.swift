@@ -17,7 +17,7 @@ private func process(
 }
 private func tests(_ project: String? = "aurora-web") -> Work { Work(kind: .tests, tool: "vitest", project: project) }
 
-private func board(
+private func weigh(
     _ before: [MacProcess], _ after: [MacProcess], elapsed: Double = 1000, load: Double = 0, hands: Hands = Hands(),
     slowed: Set<MacProcess.ID> = []
 ) -> MacBoard {
@@ -114,13 +114,13 @@ private func groups(_ all: [MacProcess]) -> [String: [Int32]] {
 
 @Suite struct MacBoardTests {
     @Test func countsOnlyTheTimeBetweenTheTwoLooks() {
-        let board = board(
+        let board = weigh(
             [process(10, "/opt/a", spent: 500)], [process(10, "/opt/a", spent: 700)], load: 50)
         #expect(board.tasks.map(\.load) == [20])
         #expect(board.system == 30)
     }
     @Test func aNewProcessCountsFromItsStart() {
-        #expect(board([], [process(10, "/opt/a", spent: 100)]).tasks.first?.load == 10)
+        #expect(weigh([], [process(10, "/opt/a", spent: 100)]).tasks.first?.load == 10)
     }
     /// A compiler that lived and died between the looks is in the time of its parent.
     @Test func findsTheOnesThatEnded() {
@@ -128,49 +128,42 @@ private func groups(_ all: [MacProcess]) -> [String: [Int32]] {
         let before = [process(10, "/opt/make", work: make), process(11, "/opt/cc", under: 10, spent: 300)]
         let after = [process(10, "/opt/make", children: 500, work: make)]
         // 300 of the 500 were there before the first look.
-        #expect(board(before, after).tasks.first?.load == 20)
+        #expect(weigh(before, after).tasks.first?.load == 20)
     }
     @Test func theSumNeverPassesTheWhole() {
-        let board = board([], [process(10, "/opt/a", spent: 5000)], load: 10)
+        let board = weigh([], [process(10, "/opt/a", spent: 5000)], load: 10)
         #expect(board.load == 100)
         #expect(board.system == 0)
     }
     @Test func theSmallOnesGoTogether() {
-        let many = (0..<12).map { process(Int32(10 + $0), "/opt/p\($0)", spent: UInt64(20 + $0 * 10)) }
-        let lines = board([], many + [process(50, "/opt/small", spent: 1)], load: 90).lines(by: .load)
+        var all = [process(50, "/opt/small", spent: 1)]
+        for i in 0..<12 { all.append(process(Int32(10 + i), "/opt/p\(i)", spent: UInt64(20 + i * 10))) }
+        let lines = weigh([], all, load: 90).lines(by: .load)
         #expect(lines.tasks.count == MacBoard.limit)
         #expect(lines.tasks.first?.name == "p11")
         #expect(lines.count == 6)
-        #expect(abs(lines.tasks.reduce(lines.load) { $0 + $1.load } - 90.1) < 0.001)
+        let whole: Double = lines.tasks.map(\.load).reduce(lines.load, +)
+        #expect(abs(whole - 90.1) < 0.001)
     }
     @Test func byMemoryTheHeavyIdleOneComesFirst() {
-        let board = board(
+        let board = weigh(
             [], [process(10, "/opt/busy", spent: 500), process(11, "/opt/big", memory: 3 << 30)])
         #expect(board.lines(by: .load).tasks.map(\.name) == ["busy", "big"])
         #expect(board.lines(by: .memory).tasks.map(\.name) == ["big", "busy"])
     }
     @Test func whatWasSlowedStaysAtTheTop() {
         let all = [process(10, "/opt/busy", spent: 500), process(11, "/opt/quiet", slowed: true)]
-        let board = board([], all, slowed: [id(11)])
+        let board = weigh([], all, slowed: [id(11)])
         #expect(board.lines(by: .load).tasks.map(\.name) == ["quiet", "busy"])
         #expect(board.heaviest?.name == "busy")
         // In the background by someone else's order.
-        #expect(self.board([], all).tasks.allSatisfy { !$0.isSlowed })
-    }
-    private func board(_ before: [MacProcess], _ after: [MacProcess]) -> MacBoard {
-        MacBoard(before: before, after: after, elapsed: 1000, load: 0, me: me)
-    }
-    private func board(_ before: [MacProcess], _ after: [MacProcess], load: Double) -> MacBoard {
-        MacBoard(before: before, after: after, elapsed: 1000, load: load, me: me)
-    }
-    private func board(_ before: [MacProcess], _ after: [MacProcess], slowed: Set<MacProcess.ID>) -> MacBoard {
-        MacBoard(before: before, after: after, elapsed: 1000, load: 0, slowed: slowed, me: me)
+        #expect(weigh([], all).tasks.allSatisfy { !$0.isSlowed })
     }
 }
 
 @Suite struct KeptTests {
     private func kept(_ path: String, work: Work? = nil, hands: Hands = Hands(), pid: Int32 = 10) -> MacTask.Kept? {
-        board([], [process(pid, path, spent: 500, work: work)], hands: hands).tasks.first?.kept
+        weigh([], [process(pid, path, spent: 500, work: work)], hands: hands).tasks.first?.kept
     }
     private func app(_ name: String) -> String { "/Applications/\(name).app/Contents/MacOS/\(name)" }
 
@@ -198,7 +191,7 @@ private func groups(_ all: [MacProcess]) -> [String: [Int32]] {
             process(11, page, spent: 500),
         ]
         func kept(_ hands: Hands) -> MacTask.Kept? {
-            board([], all, hands: hands).tasks.first { $0.kind == .web }?.kept
+            weigh([], all, hands: hands).tasks.first { $0.kind == .web }?.kept
         }
         #expect(kept(Hands(front: 10)) == .front)
         #expect(kept(Hands(front: 99)) == nil)
