@@ -245,7 +245,7 @@ private final class Paper: Sendable {
     private func task(_ kept: MacTask.Kept? = nil, slowed: Bool = false) -> MacTask {
         MacTask(
             id: "t", kind: .program, name: "t", detail: "", load: 9, memory: 0, processes: [id(10), id(11)],
-            isSlowed: slowed, kept: kept)
+            hold: slowed ? .slowed : nil, kept: kept)
     }
 
     @Test func slowsPutsBackAndSaves() {
@@ -305,6 +305,218 @@ private final class Paper: Sendable {
     @Test func neverSlowsItself() {
         let mine = LoadReader.family().first { $0.id.pid == getpid() }
         #expect(mine.map { Slower.mac.set($0.id, true) } == false)
+    }
+}
+
+/// A Mac where things are paused only on paper, with one terminal tab waiting for process 10.
+private final class PausePaper: Sendable {
+    let log = Mutex<[String]>([])
+    let refused: Set<Int32>
+    init(refused: Set<Int32> = []) { self.refused = refused }
+    var pauser: Pauser {
+        Pauser(
+            set: { it, pause in
+                if self.refused.contains(it.pid) { return false }
+                self.log.withLock { $0.append("\(pause ? "stop" : "go") \(it.pid)") }
+                return true
+            },
+            shell: { $0 == id(10) ? id(5) : nil })
+    }
+    func take() -> [String] {
+        log.withLock { log in
+            defer { log = [] }
+            return log
+        }
+    }
+}
+
+@Suite struct PauseTests {
+    private func list(_ pids: Int32..., shell: Int32? = nil) -> PauseList {
+        var list = PauseList()
+        for pid in pids { list.add(id(pid), shell: shell.map(id)) }
+        return list
+    }
+
+    @Test func survivesBeingSaved() {
+        var both = list(3, shell: 2)
+        both.add(id(4), shell: nil)
+        #expect(both.saved == ["3:30:2:20", "4:40"])
+        #expect(PauseList(saved: both.saved) == both)
+        #expect(PauseList(saved: ["", "3", "3:4:5", "3:4:5:x"]).ids.isEmpty)
+    }
+    /// Whoever starts the others stops first, and the terminal's shell before everyone. The way back is the opposite.
+    @Test func stopsAndGoesOnInOrder() {
+        let paper = PausePaper()
+        var it = list(12, 10, 11, shell: 5)
+        #expect(paper.pauser.pause(it) == [id(10), id(11), id(12)])
+        #expect(paper.take() == ["stop 5", "stop 10", "stop 11", "stop 12"])
+        paper.pauser.resume(it.ids, of: &it)
+        #expect(paper.take() == ["go 12", "go 11", "go 10", "go 5"])
+        #expect(it == PauseList())
+    }
+    @Test func theShellWaitsForTheLastOne() {
+        let paper = PausePaper()
+        var it = list(10, 11, shell: 5)
+        paper.pauser.resume([id(10)], of: &it)
+        #expect(paper.take() == ["go 10"])
+        paper.pauser.resume([id(11)], of: &it)
+        #expect(paper.take() == ["go 11", "go 5"])
+    }
+
+    @Test func onlyWhatADeveloperRunsCanBePaused() {
+        func task(_ path: String, under parent: Int32 = 50, work: Work? = nil) -> MacTask? {
+            let all = [
+                process(40, "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"),
+                process(50, "/bin/zsh", under: 40), process(60, path, under: parent, memory: 1 << 30, work: work),
+            ]
+            return weigh([], all).tasks.first { $0.processes.contains(id(60)) }
+        }
+        #expect(task("/opt/bin/node", work: tests())?.canPause == true)
+        #expect(task("/opt/bin/ffmpeg")?.canPause == true)
+        #expect(task("/opt/bin/hotkeys", under: 1)?.canPause == false)
+        #expect(task("/opt/bin/rsync")?.canPause == false)
+        #expect(task("/opt/bin/postgres")?.canPause == false)
+        #expect(task("/Applications/Music Box.app/Contents/MacOS/Box", under: 1)?.canPause == false)
+    }
+
+    /// The same tests started again while the first ones are paused: nobody asked to pause those.
+    @Test func startedAgainIsAnotherLine() throws {
+        let all = [
+            process(10, "/opt/bin/node", memory: 1 << 30, work: tests()),
+            process(11, "/opt/bin/node", under: 10, memory: 1 << 30, work: tests()),
+            process(20, "/opt/bin/node", memory: 1 << 30, work: tests()),
+        ]
+        let board = MacBoard(before: [], after: all, elapsed: 1000, load: 0, paused: [id(10)], me: me)
+        #expect(board.tasks.count == 2)
+        let paused = try #require(board.tasks.first { $0.isPaused })
+        #expect(paused.processes == [id(10), id(11)])
+        #expect(board.tasks.first { !$0.isPaused }?.processes == [id(20)])
+        #expect(board.lines(by: .load).tasks.first == paused)
+    }
+}
+
+@MainActor @Suite struct PausingTests {
+    private func task(canPause: Bool = true, kept: MacTask.Kept? = nil) -> MacTask {
+        MacTask(
+            id: "t", kind: .work(.tests), name: "t", detail: "", load: 9, memory: 0, processes: [id(10), id(11)],
+            kept: kept, canPause: canPause)
+    }
+
+    @Test func pausesGoesOnAndSaves() {
+        let paper = PausePaper()
+        var saved: [String] = []
+        let monitor = LoadMonitor(
+            isOn: true, slower: Paper().slower, pauser: paper.pauser, savePaused: { saved = $0 })
+        monitor.pause(task())
+        #expect(paper.take() == ["stop 5", "stop 10", "stop 11"])
+        #expect(saved == ["10:100:5:50", "11:110"])
+        monitor.restore(task())
+        #expect(paper.take() == ["go 11", "go 10", "go 5"])
+        #expect(saved.isEmpty)
+    }
+    @Test func neverPausesTheOthers() {
+        let paper = PausePaper()
+        let monitor = LoadMonitor(isOn: true, slower: Paper().slower, pauser: paper.pauser)
+        monitor.pause(task(canPause: false))
+        monitor.pause(task(kept: .front))
+        #expect(paper.take().isEmpty)
+    }
+    @Test func aRefusalLetsTheTerminalGo() {
+        let paper = PausePaper(refused: [10, 11])
+        var saved = ["x"]
+        let monitor = LoadMonitor(
+            isOn: true, slower: Paper().slower, pauser: paper.pauser, savePaused: { saved = $0 })
+        monitor.pause(task())
+        #expect(monitor.refused == "t")
+        #expect(paper.take() == ["stop 5", "go 5"])
+        #expect(saved.isEmpty)
+    }
+    @Test func whatWasSlowComesBackAtItsPace() {
+        let slow = Paper()
+        let monitor = LoadMonitor(isOn: true, slower: slow.slower, pauser: PausePaper().pauser)
+        monitor.slow(task())
+        monitor.pause(task())
+        #expect(slow.now.isEmpty)
+    }
+    @Test func turningOffLetsEverythingGo() {
+        let paper = PausePaper()
+        let monitor = LoadMonitor(isOn: true, slower: Paper().slower, pauser: paper.pauser)
+        monitor.pause(task())
+        _ = paper.take()
+        monitor.set(false)
+        #expect(paper.take() == ["go 11", "go 10", "go 5"])
+    }
+    /// The app closed without a goodbye the last time.
+    @Test func letsGoWhatWasLeftBehind() {
+        let paper = PausePaper()
+        var saved = ["10:100:5:50"]
+        LoadMonitor(
+            isOn: false, paused: saved, slower: Paper().slower, pauser: paper.pauser, savePaused: { saved = $0 }
+        ).start()
+        #expect(paper.take() == ["go 10", "go 5"])
+        #expect(saved.isEmpty)
+    }
+
+    private func find(_ pid: Int32) -> MacProcess? { LoadReader.family().first { $0.id.pid == pid } }
+
+    /// The real thing, on a process this test starts and ends.
+    @Test func pausesARealProcess() throws {
+        let sleeper = Process()
+        sleeper.executableURL = URL(filePath: "/bin/sleep")
+        sleeper.arguments = ["30"]
+        try sleeper.run()
+        defer { kill(sleeper.processIdentifier, SIGKILL) }
+        let it = try #require(find(sleeper.processIdentifier))
+        #expect(!it.isPaused)
+        #expect(!Pauser.mac.set(.init(pid: it.id.pid, start: it.id.start + 1), true))
+        #expect(Pauser.mac.shell(it.id) == nil)
+        #expect(Pauser.mac.set(it.id, true))
+        #expect(find(it.id.pid)?.isPaused == true)
+        #expect(Pauser.mac.set(it.id, false))
+        #expect(find(it.id.pid)?.isPaused == false)
+    }
+    /// In a terminal, the shell must not see its task stop: it would take the terminal back, and Ctrl-C would no longer
+    /// reach the task.
+    @Test func theTerminalStaysWithTheTask() async throws {
+        let terminal = Process()
+        let keyboard = Pipe()
+        terminal.executableURL = URL(filePath: "/usr/bin/script")
+        terminal.arguments = ["-q", "/dev/null", "/bin/bash", "--norc", "--noprofile", "-i"]
+        terminal.standardInput = keyboard
+        terminal.standardOutput = FileHandle.nullDevice
+        try terminal.run()
+        var ends = [terminal.processIdentifier]
+        defer { for pid in ends { kill(pid, SIGKILL) } }
+        func child(of pid: Int32) async throws -> MacProcess {
+            for _ in 0..<100 {
+                if let it = LoadReader.family().first(where: { $0.parent == pid }) { return it }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw CancellationError()
+        }
+        let shell = try await child(of: terminal.processIdentifier)
+        ends.append(shell.id.pid)
+        keyboard.fileHandleForWriting.write(Data("/bin/sleep 30\n".utf8))
+        let task = try await child(of: shell.id.pid)
+        ends.append(task.id.pid)
+        // Started a moment before it has the terminal.
+        for _ in 0..<100 where Pauser.mac.shell(task.id) == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(Pauser.mac.shell(task.id) == shell.id)
+
+        var list = PauseList()
+        list.add(task.id, shell: Pauser.mac.shell(task.id))
+        #expect(Pauser.mac.pause(list) == [task.id])
+        #expect(find(task.id.pid)?.isPaused == true && find(shell.id.pid)?.isPaused == true)
+        try await Task.sleep(for: .milliseconds(300))
+        Pauser.mac.resume([task.id], of: &list)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(find(task.id.pid)?.isPaused == false && find(shell.id.pid)?.isPaused == false)
+        // Still in front, with the shell waiting for it.
+        #expect(Pauser.mac.shell(task.id) == shell.id)
+    }
+    @Test func neverPausesItself() {
+        let mine = find(getpid())
+        #expect(mine.map { Pauser.mac.set($0.id, true) } == false)
     }
 }
 

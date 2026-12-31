@@ -88,6 +88,7 @@ final class StatusItem: NSObject {
             label += ". \(low.tool.name): resta \(low.left)% \(Words.ofWindow(low.window.minutes))"
             // One number at a time.
             if scene.items.isEmpty, model.commits.inBar { scene.title = "" }
+        case .paused(let name): label += ". \(name): pausado"
         case nil: break
         }
         animator.calm = displayAsleep || Self.reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -97,8 +98,10 @@ final class StatusItem: NSObject {
         paint()
     }
 
-    /// One at a time: a hot Mac comes before a limit.
-    private var sign: BarSign? { model.isHot ? .hot : model.usage.low.map(BarSign.low) }
+    /// One at a time: a hot Mac comes before a limit, and a limit before what is paused.
+    private var sign: BarSign? {
+        model.isHot ? .hot : model.usage.low.map(BarSign.low) ?? model.load.pausedTask.map { .paused($0.name) }
+    }
 
     private func situation() -> (BarScene, String) {
         let monitor = model.monitor
@@ -239,9 +242,11 @@ enum BarSign: Equatable {
     case hot
     /// A limit near its end: the agent's mark, and what is left of it.
     case low(LowLimit)
+    /// Something the person paused, so nobody forgets it.
+    case paused(String)
 }
 
-/// The mark in the ink of the menu bar and the number in color. A thermometer needs no number.
+/// The mark in the ink of the menu bar and the number in color. A thermometer and a pause need no number.
 private struct SignDrawing {
     static let gap = 5.0
     private static let side = 13.0
@@ -249,12 +254,17 @@ private struct SignDrawing {
     @MainActor init(_ sign: BarSign) {
         self.sign = sign
         switch sign {
-        case .hot:
-            mark = NSImage(systemSymbolName: "thermometer.high", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
+        case .hot: mark = Self.symbol("thermometer.high", 13)
+        case .paused: mark = Self.symbol("pause.fill", 11)
         case .low(let low): mark = ToolMark.images[low.tool] ?? nil
         }
     }
+
+    private static func symbol(_ name: String, _ size: Double) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: .semibold))
+    }
+    private var hasNumber: Bool { if case .low = sign { true } else { false } }
 
     private func words(_ color: NSColor) -> NSAttributedString {
         guard case .low(let low) = sign else { return NSAttributedString() }
@@ -264,9 +274,9 @@ private struct SignDrawing {
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold), .foregroundColor: color,
             ])
     }
-    private var markSize: CGSize { sign == .hot ? mark?.size ?? .zero : CGSize(width: Self.side, height: Self.side) }
+    private var markSize: CGSize { hasNumber ? CGSize(width: Self.side, height: Self.side) : mark?.size ?? .zero }
     var width: Double {
-        sign == .hot ? ceil(markSize.width) : markSize.width + 3 + ceil(words(.black).size().width)
+        hasNumber ? markSize.width + 3 + ceil(words(.black).size().width) : ceil(markSize.width)
     }
 
     func draw(at x: Double, height: Double, dark: Bool, in context: CGContext) {

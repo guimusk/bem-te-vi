@@ -19,16 +19,18 @@ public struct MacProcess: Equatable, Sendable {
     public var memory: UInt64
     /// Running in the background, by order of someone outside it.
     public var isSlowed: Bool
+    /// Stopped where it was, until someone lets it go on.
+    public var isPaused: Bool
     /// What it does and where, for the tools of a developer.
     public var work: Work?
 
     public init(
         id: ID, parent: Int32, isMine: Bool = true, path: String, spent: UInt64 = 0, children: UInt64 = 0,
-        memory: UInt64 = 0, isSlowed: Bool = false, work: Work? = nil
+        memory: UInt64 = 0, isSlowed: Bool = false, isPaused: Bool = false, work: Work? = nil
     ) {
         (self.id, self.parent, self.isMine, self.path) = (id, parent, isMine, path)
         (self.spent, self.children, self.memory) = (spent, children, memory)
-        (self.isSlowed, self.work) = (isSlowed, work)
+        (self.isSlowed, self.isPaused, self.work) = (isSlowed, isPaused, work)
     }
 }
 
@@ -115,18 +117,25 @@ public struct MacTask: Equatable, Identifiable, Sendable {
     public let load: Double
     public let memory: UInt64
     public let processes: [MacProcess.ID]
-    public let isSlowed: Bool
+    /// What the person asked the app to do with it.
+    public let hold: Hold?
     /// Nil when it can be slowed down.
     public let kept: Kept?
+    /// Only what a developer runs: an app that stops answering may hold the others that talk to it.
+    public let canPause: Bool
 
     public init(
         id: String, kind: Kind, name: String, detail: String, load: Double, memory: UInt64,
-        processes: [MacProcess.ID], isSlowed: Bool, kept: Kept?
+        processes: [MacProcess.ID], hold: Hold? = nil, kept: Kept? = nil, canPause: Bool = false
     ) {
         (self.id, self.kind, self.name, self.detail) = (id, kind, name, detail)
         (self.load, self.memory, self.processes) = (load, memory, processes)
-        (self.isSlowed, self.kept) = (isSlowed, kept)
+        (self.hold, self.kept, self.canPause) = (hold, kept, canPause && kept == nil)
     }
+
+    public enum Hold: Equatable, Sendable { case slowed, paused }
+    public var isSlowed: Bool { hold == .slowed }
+    public var isPaused: Bool { hold == .paused }
 
     /// Why the app leaves it alone.
     public enum Kept: Equatable, Sendable { case front, listening, agent, tool, database, copies, itself }
@@ -180,11 +189,11 @@ public struct MacBoard: Equatable, Sendable {
     /// `elapsed` is the ticks between the two looks, times the number of cores. `load` comes from the Mac itself.
     init(
         before: [MacProcess], after: [MacProcess], elapsed: Double, load: Double, hands: Hands = Hands(),
-        slowed: Set<MacProcess.ID> = [], me: Int32 = getpid()
+        slowed: Set<MacProcess.ID> = [], paused: Set<MacProcess.ID> = [], me: Int32 = getpid()
     ) {
         let spent = Self.spent(before, after)
         var hands = hands
-        let groups = Grouping(after, me: me).groups
+        let groups = Grouping(after, me: me).groups.flatMap { $0.parted(by: paused, among: after) }
         // Its pages are in processes that aren't its children.
         let front = groups.first { $0.processes.contains { $0.id.pid == hands.front } }
         if front?.name == "Safari", let page = groups.first(where: { $0.kind == .web })?.processes.first {
@@ -192,16 +201,17 @@ public struct MacBoard: Equatable, Sendable {
         }
         let tasks = groups.map { group in
             let ticks = group.processes.reduce(0.0) { $0 + (spent[$1.id] ?? 0) }
-            return group.task(load: elapsed > 0 ? 100 * ticks / elapsed : 0, hands: hands, slowed: slowed)
+            return group.task(
+                load: elapsed > 0 ? 100 * ticks / elapsed : 0, hands: hands, slowed: slowed, paused: paused)
         }
         let known = tasks.reduce(0) { $0 + $1.load }
         // The two clocks aren't read at the same instant.
         let load = min(100, max(load, known))
-        let worth = tasks.filter { $0.load >= Self.least || $0.memory >= Self.leastMemory || $0.isSlowed }
+        let worth = tasks.filter { $0.load >= Self.least || $0.memory >= Self.leastMemory || $0.hold != nil }
         // The ones that use memory and no processor would push out the ones that use it.
         let byLoad = worth.sorted { ($1.load, $0.id) < ($0.load, $1.id) }.prefix(Self.limit)
         let byMemory = worth.sorted { ($1.memory, $0.id) < ($0.memory, $1.id) }.prefix(Self.limit)
-        let picked = Set((byLoad + byMemory).map(\.id)).union(worth.filter(\.isSlowed).map(\.id))
+        let picked = Set((byLoad + byMemory).map(\.id)).union(worth.filter { $0.hold != nil }.map(\.id))
         let rest = tasks.filter { !picked.contains($0.id) }
         self.init(
             load: load, tasks: worth.filter { picked.contains($0.id) }.sorted { ($1.load, $0.id) < ($0.load, $1.id) },
@@ -239,16 +249,16 @@ public struct MacBoard: Equatable, Sendable {
 
     /// The lines to show, and what the ones left out use together.
     public func lines(by order: Order) -> (tasks: [MacTask], count: Int, load: Double) {
-        // What was slowed down stays at the top, so nobody forgets it.
-        let slowed = tasks.filter(\.isSlowed)
-        var rest = tasks.filter { !$0.isSlowed }
+        // What was paused or slowed down stays at the top, so nobody forgets it.
+        let held = tasks.filter(\.isPaused) + tasks.filter(\.isSlowed)
+        var rest = tasks.filter { $0.hold == nil }
         if order == .memory { rest.sort { ($1.memory, $0.id) < ($0.memory, $1.id) } }
-        let room = max(0, Self.limit - slowed.count)
+        let room = max(0, Self.limit - held.count)
         let out = rest.dropFirst(room)
-        return (slowed + rest.prefix(room), othersCount + out.count, out.reduce(others) { $0 + $1.load })
+        return (held + rest.prefix(room), othersCount + out.count, out.reduce(others) { $0 + $1.load })
     }
 
-    public var heaviest: MacTask? { tasks.first { !$0.isSlowed && $0.load >= Self.least } }
+    public var heaviest: MacTask? { tasks.first { $0.hold == nil && $0.load >= Self.least } }
 }
 
 /// What the person has in hands now.
@@ -272,11 +282,46 @@ struct Grouping {
         let key: String, kind: MacTask.Kind, name: String
         var tools: [String] = [], processes: [MacProcess] = []
 
-        func task(load: Double, hands: Hands, slowed: Set<MacProcess.ID>) -> MacTask {
-            MacTask(
+        /// What is paused apart from the same thing started again since then, which nobody asked to pause. What a paused
+        /// one had just started goes with it.
+        func parted(by paused: Set<MacProcess.ID>, among all: [MacProcess]) -> [Group] {
+            guard processes.contains(where: { paused.contains($0.id) }) else { return [self] }
+            let byPid = Dictionary(all.map { ($0.id.pid, $0) }, uniquingKeysWith: { first, _ in first })
+            func isHeld(_ process: MacProcess) -> Bool {
+                var at: MacProcess? = process
+                for _ in 0..<40 {
+                    guard let it = at else { return false }
+                    if paused.contains(it.id) { return true }
+                    at = byPid[it.parent]
+                }
+                return false
+            }
+            let rest = processes.filter { !isHeld($0) }
+            if rest.isEmpty { return [self] }
+            let held = Group(
+                key: key + ":paused", kind: kind, name: name, tools: tools, processes: processes.filter(isHeld))
+            return [held, Group(key: key, kind: kind, name: name, tools: tools, processes: rest)]
+        }
+
+        func task(
+            load: Double, hands: Hands, slowed: Set<MacProcess.ID>, paused: Set<MacProcess.ID>
+        ) -> MacTask {
+            let ids = processes.map(\.id)
+            return MacTask(
                 id: key, kind: kind, name: name, detail: detail, load: load,
-                memory: processes.reduce(0) { $0 + $1.memory }, processes: processes.map(\.id),
-                isSlowed: processes.contains { slowed.contains($0.id) }, kept: kept(hands))
+                memory: processes.reduce(0) { $0 + $1.memory }, processes: ids,
+                hold: ids.contains(where: paused.contains)
+                    ? .paused : ids.contains(where: slowed.contains) ? .slowed : nil,
+                kept: kept(hands), canPause: canPause)
+        }
+
+        private var canPause: Bool {
+            switch kind {
+            case .work: true
+            // What macOS starts by itself may be holding the keyboard, or the network.
+            case .program: !processes.contains { $0.parent <= 1 }
+            default: false
+            }
         }
 
         private var detail: String {

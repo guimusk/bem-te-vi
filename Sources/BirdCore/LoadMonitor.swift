@@ -14,16 +14,21 @@ public final class LoadMonitor {
     public private(set) var board: MacBoard?
     public private(set) var heat = Heat.normal
     public private(set) var memory = MemoryRoom.plenty
-    /// macOS didn't let this one be slowed down.
+    /// macOS didn't let this one be touched.
     public private(set) var refused: String?
 
     /// What the person has in hands. The app knows, macOS's process list doesn't.
     @ObservationIgnored public var hands: @MainActor () -> Hands = { Hands() }
     @ObservationIgnored private let reader = LoadReader()
     @ObservationIgnored private let slower: Slower?
+    @ObservationIgnored private let pauser: Pauser
     @ObservationIgnored private let save: ([String]) -> Void
+    @ObservationIgnored private let savePaused: ([String]) -> Void
     @ObservationIgnored private var list: SlowList {
         didSet { if list != oldValue { save(list.saved) } }
+    }
+    @ObservationIgnored private var paused: PauseList {
+        didSet { if paused != oldValue { savePaused(paused.saved) } }
     }
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var isQuick = false
@@ -33,24 +38,37 @@ public final class LoadMonitor {
     @ObservationIgnored private var pressure: DispatchSourceMemoryPressure?
     @ObservationIgnored private var heatWatch: NSObjectProtocol?
 
-    /// `slowed` is what was saved the last time.
-    public convenience init(isOn: Bool, slowed: [String], save: @escaping ([String]) -> Void) {
-        self.init(isOn: isOn, slowed: slowed, slower: .mac, save: save)
+    /// `slowed` and `paused` are what was saved the last time.
+    public convenience init(
+        isOn: Bool, slowed: [String], paused: [String], save: @escaping ([String]) -> Void,
+        savePaused: @escaping ([String]) -> Void
+    ) {
+        self.init(
+            isOn: isOn, slowed: slowed, paused: paused, slower: .mac, pauser: .mac, save: save, savePaused: savePaused)
     }
 
-    init(isOn: Bool, slowed: [String], slower: Slower, save: @escaping ([String]) -> Void) {
+    init(
+        isOn: Bool, slowed: [String] = [], paused: [String] = [], slower: Slower, pauser: Pauser = .none,
+        save: @escaping ([String]) -> Void = { _ in }, savePaused: @escaping ([String]) -> Void = { _ in }
+    ) {
         self.isOn = isOn
         self.slower = slower
+        self.pauser = pauser
         self.save = save
+        self.savePaused = savePaused
         list = SlowList(saved: slowed)
+        self.paused = PauseList(saved: paused)
     }
 
     /// For the demo and the pictures.
     public init(showing board: MacBoard?, isOn: Bool, heat: Heat = .normal, memory: MemoryRoom = .plenty) {
         (self.isOn, self.board, self.heat, self.memory) = (isOn, board, heat, memory)
         slower = nil
+        pauser = .none
         save = { _ in }
+        savePaused = { _ in }
         list = SlowList()
+        paused = PauseList()
     }
 
     // MARK: - When to look
@@ -88,12 +106,12 @@ public final class LoadMonitor {
         follow()
     }
 
-    private var hasSlowed: Bool { !list.ids.isEmpty }
+    private var holds: Bool { !list.ids.isEmpty || !paused.ids.isEmpty }
 
     private func follow() {
         guard slower != nil else { return }
         let isQuick = viewers > 0
-        guard isOn, isQuick || hasSlowed else {
+        guard isOn, isQuick || holds else {
             loop?.cancel()
             loop = nil
             return
@@ -110,7 +128,7 @@ public final class LoadMonitor {
                 try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(wait / 10))
                 wait = isQuick ? Self.interval : Self.quietInterval
                 // The last thing to follow may have just ended.
-                if !isQuick, !self.hasSlowed {
+                if !isQuick, !self.holds {
                     self.loop = nil
                     return
                 }
@@ -120,10 +138,12 @@ public final class LoadMonitor {
 
     private func read() async {
         let clicks = clicks
-        let (board, processes) = await reader.board(hands: hands(), slowed: list.ids)
+        let (board, processes) = await reader.board(
+            hands: hands(), slowed: list.ids, paused: paused.ids)
         guard !Task.isCancelled, isOn, clicks == self.clicks else { return }
         if let board, board != self.board { self.board = board }
         if !list.ids.isEmpty { keepSlow(processes, board) }
+        if !paused.ids.isEmpty { keepPaused(processes, board) }
     }
 
     /// What a slowed task started since the last look is part of it. What ended leaves the list.
@@ -134,6 +154,18 @@ public final class LoadMonitor {
             for id in task.processes where !slow.contains(id) && slower?.set(id, true) == true { ids.insert(id) }
         }
         list = SlowList(ids)
+    }
+
+    /// What it had just started stops too. What ended, or was let go by someone else, leaves the list, and the terminal
+    /// tab that waited for it goes on.
+    private func keepPaused(_ processes: [MacProcess], _ board: MacBoard?) {
+        let still = Set(processes.filter(\.isPaused).map(\.id))
+        var list = paused
+        for shell in list.remove(list.ids.subtracting(still)) { _ = pauser.set(shell, false) }
+        for task in board?.tasks ?? [] where task.isPaused && !list.ids.isDisjoint(with: task.processes) {
+            for id in task.processes where !still.contains(id) && pauser.set(id, true) { list.add(id, shell: nil) }
+        }
+        paused = list
     }
 
     private func listen() {
@@ -164,11 +196,13 @@ public final class LoadMonitor {
 
     // MARK: - What the person asks
 
+    public var pausedTask: MacTask? { board?.tasks.first(where: \.isPaused) }
+
     public func slow(_ task: MacTask) {
-        guard task.kept == nil, !task.isSlowed else { return }
+        guard task.kept == nil, task.hold == nil else { return }
         clicks += 1
         refused = nil
-        guard let slower else { return change(task, isSlowed: true) }
+        guard let slower else { return change(task, .slowed) }
         let done = task.processes.filter { slower.set($0, true) }
         // They may all have ended a moment ago, too.
         guard !done.isEmpty else {
@@ -176,42 +210,73 @@ public final class LoadMonitor {
             return refresh()
         }
         list.ids.formUnion(done)
-        change(task, isSlowed: true)
+        change(task, .slowed)
         refresh()
+    }
+
+    /// It stops where it is and stays in memory, until the person lets it go on or the app closes.
+    public func pause(_ task: MacTask) {
+        guard task.canPause, !task.isPaused else { return }
+        clicks += 1
+        refused = nil
+        guard let slower else { return change(task, .paused) }
+        var asked = PauseList()
+        for id in task.processes { asked.add(id, shell: pauser.shell(id)) }
+        // Written before it is done: from here on, the app may close at any moment.
+        var list = paused
+        for id in asked.ids { list.add(id, shell: asked.shells[id]) }
+        paused = list
+        let done = pauser.pause(asked)
+        pauser.resume(asked.ids.subtracting(done), of: &paused)
+        guard !done.isEmpty else {
+            refused = task.id
+            return refresh()
+        }
+        // It comes back at its normal pace.
+        bringBack(task, slower)
+        change(task, .paused)
+        refresh()
+    }
+
+    private func bringBack(_ task: MacTask, _ slower: Slower) {
+        let mine = SlowList(list.ids.intersection(task.processes))
+        slower.restore(mine)
+        list.ids.subtract(mine.ids)
     }
 
     public func restore(_ task: MacTask) {
         clicks += 1
         if let slower {
-            let mine = SlowList(list.ids.intersection(task.processes))
-            slower.restore(mine)
-            list.ids.subtract(mine.ids)
+            pauser.resume(Set(task.processes), of: &paused)
+            bringBack(task, slower)
         }
-        change(task, isSlowed: false)
+        change(task, nil)
         refresh()
     }
 
-    /// Before the app closes, or stops looking. Nothing stays slow without someone to put it back.
+    /// Before the app closes, or stops looking. Nothing stays slow or paused without someone to put it back.
     public func restoreAll() {
-        guard let slower, !list.ids.isEmpty else { return }
+        guard let slower, holds else { return }
         clicks += 1
+        pauser.resume(paused.ids, of: &paused)
         slower.restore(list)
         list = SlowList()
+        for task in board?.tasks ?? [] where task.hold != nil { change(task, nil) }
     }
 
     /// Shows at once what the next look will find.
-    private func change(_ task: MacTask, isSlowed: Bool) {
+    private func change(_ task: MacTask, _ hold: MacTask.Hold?) {
         guard let board else { return }
         self.board = MacBoard(
-            load: board.load, tasks: board.tasks.map { $0.id == task.id ? $0.with(isSlowed: isSlowed) : $0 },
+            load: board.load, tasks: board.tasks.map { $0.id == task.id ? $0.with(hold) : $0 },
             others: board.others, othersCount: board.othersCount, system: board.system)
     }
 }
 
 extension MacTask {
-    func with(isSlowed: Bool) -> MacTask {
+    func with(_ hold: Hold?) -> MacTask {
         MacTask(
-            id: id, kind: kind, name: name, detail: detail, load: load, memory: memory, processes: processes,
-            isSlowed: isSlowed, kept: kept)
+            id: id, kind: kind, name: name, detail: detail, load: hold == .paused ? 0 : load, memory: memory,
+            processes: processes, hold: hold, kept: kept, canPause: canPause)
     }
 }

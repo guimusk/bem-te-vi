@@ -23,7 +23,9 @@ actor LoadReader {
     func restart() { last = nil }
 
     /// Who used what since the look before this one. Nil on the first.
-    func board(hands: Hands, slowed: Set<MacProcess.ID>) -> (board: MacBoard?, processes: [MacProcess]) {
+    func board(
+        hands: Hands, slowed: Set<MacProcess.ID>, paused: Set<MacProcess.ID>
+    ) -> (board: MacBoard?, processes: [MacProcess]) {
         let look = look()
         defer { last = look }
         guard let before = last, look.ticks > before.ticks else { return (nil, look.processes) }
@@ -32,7 +34,7 @@ actor LoadReader {
         let load = isWhole ? 100 * Double(look.busy - before.busy) / Double(look.total - before.total) : 0
         let board = MacBoard(
             before: before.processes, after: look.processes, elapsed: Double(look.ticks - before.ticks) * cores,
-            load: load, hands: hands, slowed: slowed)
+            load: load, hands: hands, slowed: slowed, paused: paused)
         return (board, look.processes)
     }
 
@@ -65,13 +67,14 @@ actor LoadReader {
                     id: id, parent: Int32(info.pbsi_ppid), path: it.path,
                     spent: usage.ri_user_time + usage.ri_system_time,
                     children: usage.ri_child_user_time + usage.ri_child_system_time, memory: usage.ri_phys_footprint,
-                    isSlowed: info.pbsi_flags & Self.slowed != 0, work: it.work))
+                    isSlowed: info.pbsi_flags & Self.slowed != 0, isPaused: info.pbsi_status == Self.paused,
+                    work: it.work))
         }
         known = alive
         return look
     }
 
-    /// Who started whom, and who is in the background. Quick enough to be done while the app says goodbye.
+    /// Who started whom, who is in the background and who is stopped. Quick enough to be done while the app says goodbye.
     static func family() -> [MacProcess] {
         let me = getuid()
         return pids().compactMap { pid in
@@ -80,8 +83,30 @@ actor LoadReader {
             let start = isMine ? usage(pid)?.ri_proc_start_abstime ?? 0 : 0
             return MacProcess(
                 id: .init(pid: pid, start: start), parent: Int32(info.pbsi_ppid), isMine: isMine, path: "",
-                isSlowed: isMine && info.pbsi_flags & slowed != 0)
+                isSlowed: isMine && info.pbsi_flags & slowed != 0, isPaused: isMine && info.pbsi_status == paused)
         }
+    }
+
+    /// The shell of the terminal tab where this one runs in front, waiting for it to end.
+    static func shell(waitingFor pid: Int32) -> MacProcess.ID? {
+        guard let it = terminal(pid), it.e_tdev != UInt32.max, it.e_tdev != 0, it.e_tpgid == it.pbi_pgid,
+            let shell = terminal(Int32(it.pbi_ppid)), shell.pbi_pgid != it.pbi_pgid, shell.pbi_uid == getuid(),
+            shells.contains(
+                withUnsafeBytes(of: shell.pbi_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) })
+        else { return nil }
+        return usage(Int32(shell.pbi_pid)).map { .init(pid: Int32(shell.pbi_pid), start: $0.ri_proc_start_abstime) }
+    }
+    private static let shells: Set = ["zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"]
+
+    private static func terminal(_ pid: Int32) -> proc_bsdinfo? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size ? info : nil
+    }
+
+    /// The number may have been given to another process since the last look, and this app never touches itself.
+    static func isStill(_ id: MacProcess.ID) -> Bool {
+        id.pid != getpid() && usage(id.pid)?.ri_proc_start_abstime == id.start
     }
 
     private func work(_ pid: Int32, _ path: String) -> Work? {
@@ -99,6 +124,7 @@ actor LoadReader {
 
     /// Of the kernel, but in no public header: put in the background by another process.
     private static let slowed: UInt32 = 0x10000
+    private static let paused = UInt32(SSTOP)
 
     private static func pids() -> [Int32] {
         // Room for the ones that start between the two calls.
@@ -197,15 +223,7 @@ struct Slower: Sendable {
     var family: @Sendable () -> [MacProcess] = { LoadReader.family() }
 
     static let mac = Slower { id, slow in
-        // The number may have been given to another process since the last look.
-        var usage = rusage_info_v4()
-        let found = withUnsafeMutablePointer(to: &usage) {
-            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                proc_pid_rusage(id.pid, RUSAGE_INFO_V4, $0)
-            }
-        }
-        guard found == 0, usage.ri_proc_start_abstime == id.start, id.pid != getpid() else { return false }
-        return setpriority(PRIO_DARWIN_PROCESS, id_t(id.pid), slow ? PRIO_DARWIN_BG : 0) == 0
+        LoadReader.isStill(id) && setpriority(PRIO_DARWIN_PROCESS, id_t(id.pid), slow ? PRIO_DARWIN_BG : 0) == 0
     }
 
     /// Brings back these and everything they started.
@@ -227,13 +245,12 @@ struct SlowList: Equatable, Sendable {
     init(_ ids: Set<MacProcess.ID> = []) { self.ids = ids }
     init(saved: [String]) {
         ids = Set(
-            saved.compactMap { text in
-                let parts = text.split(separator: ":")
-                guard parts.count == 2, let pid = Int32(parts[0]), let start = UInt64(parts[1]) else { return nil }
-                return MacProcess.ID(pid: pid, start: start)
+            saved.compactMap {
+                let found = MacProcess.ID.saved($0)
+                return found.count == 1 ? found[0] : nil
             })
     }
-    var saved: [String] { ids.map { "\($0.pid):\($0.start)" }.sorted() }
+    var saved: [String] { ids.map(\.saved).sorted() }
 
     /// What a slowed process starts is born slow too. Only the ones in the background now, on the list or started by one
     /// that is, are this app's doing.
@@ -249,5 +266,75 @@ struct SlowList: Equatable, Sendable {
                 }
                 return false
             })
+    }
+}
+
+/// Stops a process where it is and lets it go on. Only the person's own can be touched.
+struct Pauser: Sendable {
+    /// Answers whether macOS did it.
+    var set: @Sendable (_ id: MacProcess.ID, _ pause: Bool) -> Bool
+    /// A shell that sees its task stop takes the terminal back, and Ctrl-C no longer reaches the task when it goes on.
+    /// Stopped along with it, the shell notices nothing.
+    var shell: @Sendable (_ id: MacProcess.ID) -> MacProcess.ID?
+
+    static let mac = Pauser(
+        set: { id, pause in LoadReader.isStill(id) && kill(id.pid, pause ? SIGSTOP : SIGCONT) == 0 },
+        shell: { LoadReader.shell(waitingFor: $0.pid) })
+    static let none = Pauser(set: { _, _ in false }, shell: { _ in nil })
+
+    /// Who starts the others first, so that nothing new is started meanwhile. Answers the ones that stopped.
+    func pause(_ list: PauseList) -> Set<MacProcess.ID> {
+        for id in Set(list.shells.values) { _ = set(id, true) }
+        return Set(list.ids.sorted { $0.start < $1.start }.filter { set($0, true) })
+    }
+
+    /// The shells go last, and only the ones with nothing else to wait for.
+    func resume(_ ids: Set<MacProcess.ID>, of list: inout PauseList) {
+        let mine = ids.intersection(list.ids)
+        for id in mine.sorted(by: { $0.start > $1.start }) { _ = set(id, false) }
+        for id in list.remove(mine) { _ = set(id, false) }
+    }
+}
+
+/// What the app paused, written on the Mac before it is done, for the same reason. Nothing is born paused: only the ones
+/// on the list are this app's doing.
+struct PauseList: Equatable, Sendable {
+    private(set) var ids: Set<MacProcess.ID> = []
+    /// The shell waiting for each one, when there is one.
+    private(set) var shells: [MacProcess.ID: MacProcess.ID] = [:]
+
+    init() {}
+    init(saved: [String]) {
+        for text in saved {
+            let found = MacProcess.ID.saved(text)
+            guard let id = found.first else { continue }
+            add(id, shell: found.count == 2 ? found[1] : nil)
+        }
+    }
+    var saved: [String] { ids.map { id in [id, shells[id]].compactMap { $0?.saved }.joined(separator: ":") }.sorted() }
+
+    mutating func add(_ id: MacProcess.ID, shell: MacProcess.ID?) {
+        ids.insert(id)
+        shells[id] = shell
+    }
+    /// Answers the shells that have nothing else to wait for.
+    mutating func remove(_ gone: Set<MacProcess.ID>) -> Set<MacProcess.ID> {
+        ids.subtract(gone)
+        let freed = Set(gone.compactMap { shells.removeValue(forKey: $0) })
+        return freed.subtracting(shells.values)
+    }
+}
+
+extension MacProcess.ID {
+    fileprivate var saved: String { "\(pid):\(start)" }
+    /// One or two of them, as they were written. Empty when it isn't that.
+    fileprivate static func saved(_ text: String) -> [MacProcess.ID] {
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2 || parts.count == 4 else { return [] }
+        let ids = stride(from: 0, to: parts.count, by: 2).compactMap { i -> MacProcess.ID? in
+            guard let pid = Int32(parts[i]), let start = UInt64(parts[i + 1]) else { return nil }
+            return MacProcess.ID(pid: pid, start: start)
+        }
+        return ids.count * 2 == parts.count ? ids : []
     }
 }
