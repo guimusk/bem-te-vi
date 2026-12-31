@@ -1,7 +1,7 @@
 // The app's panel, working: rows open in place, a pull request can be copied, projects picked, and it reads again.
 // The same words and rules as the app's PanelView.swift, on made-up people and projects.
 import { REST, face } from './bird.js';
-import { heatNotice, loadPage, loadSection } from './load.js';
+import { loadPage, loadSection, macNotices } from './load.js';
 import { STEPS, run as pageRun } from './run.js';
 import { SYMBOLS } from './symbols.js';
 import { limitNotice, usagePage, usageSection } from './usage.js';
@@ -235,7 +235,7 @@ function home(place) {
   return (
     `<div class="top"><svg viewBox="0 0 100 100" aria-hidden="true">${face()}</svg><div><b>${title}</b>` +
     `<small>${place.isReading ? 'Lendo o GitHub…' : `Lido às ${lastRead}`}</small></div></div>` +
-    (has('load') ? heatNotice(place) : '') +
+    (has('load') ? macNotices(place) : '') +
     (has('usage') ? limitNotice(place.limits) : '') +
     section('Equipe', list(team, newsRow)) +
     section('Rodando e na fila', isActive ? liveRow(place) : '') +
@@ -286,7 +286,7 @@ function paint(place) {
   const { box, run, news } = place;
   const { state, step, time } = run.now;
   const isLive = place.parts.includes('run');
-  const key = JSON.stringify([place.page, place.isReading, lastRead, news.list[0].id, [...followed], isLive && [state, step], place.limits, place.isHot, place.byMemory, [...place.slowed], clock()]);
+  const key = JSON.stringify([place.page, place.isReading, lastRead, news.list[0].id, [...followed], isLive && [state, step], place.limits, place.isHot, place.byMemory, [...place.held], place.asking, clock()]);
   if (place.key !== key) {
     place.key = key;
     box.dataset.page = place.page;
@@ -309,8 +309,8 @@ export function paintPanels() {
 }
 
 /** Puts a panel in a box, which says in `data-panel` what it shows. `say` tells the visitor something in passing. */
-export function mountPanel(box, { open = null, page = 'home', onSettings, say, run = pageRun, news = shared }) {
-  const mac = { limits: 'plenty', isHot: false, byMemory: false, slowed: new Set() };
+export function mountPanel(box, { open = null, page = 'home', onSettings, onMac, say, run = pageRun, news = shared }) {
+  const mac = { limits: 'plenty', isHot: false, byMemory: false, held: new Map(), asking: null };
   const place = { box, run, news, parts: box.dataset.panel, page, open, inSight: true, ...mac };
   places.push(place);
   watcher.observe(box);
@@ -318,10 +318,14 @@ export function mountPanel(box, { open = null, page = 'home', onSettings, say, r
 
   const openRow = (id) => {
     place.open = place.open === id ? null : id;
+    if (place.asking) {
+      place.asking = null;
+      paint(place);
+    }
     for (const line of box.querySelectorAll('[data-row]')) line.setAttribute('aria-expanded', line.dataset.row === place.open);
   };
   const goTo = (page) => {
-    place.page = page;
+    Object.assign(place, { page, asking: null });
     paint(place);
     box.scrollTop = 0;
     // The other pages are to the right of the first one: each comes from its own side.
@@ -337,8 +341,20 @@ export function mountPanel(box, { open = null, page = 'home', onSettings, say, r
   };
   /** Back to the first page, with everything closed and nothing copied. */
   const reset = () => {
-    Object.assign(place, { page: 'home', open, copied: null, key: '', byMemory: false, slowed: new Set() });
+    Object.assign(place, { page: 'home', open, copied: null, key: '', byMemory: false, held: new Map(), asking: null });
     paint(place);
+  };
+  /** The button that was clicked gave place to others: the keyboard goes on from there. */
+  const follow = (item, action) => {
+    if (box.contains(document.activeElement)) box.querySelector(`.more [data-do="${action}"][data-item="${item}"]`)?.focus({ preventScroll: true });
+  };
+  const hold = (item, kind) => {
+    place.asking = null;
+    if (kind) place.held.set(item, kind);
+    else place.held.delete(item);
+    paint(place);
+    follow(item, 'slow');
+    onMac?.(place);
   };
   const actions = {
     home: () => goTo('home'),
@@ -347,9 +363,13 @@ export function mountPanel(box, { open = null, page = 'home', onSettings, say, r
     usage: () => goTo('usage'),
     load: () => goTo('load'),
     /** Slows a task down, or puts it back to normal. */
-    slow({ dataset: { item } }) {
-      place.slowed[place.slowed.has(item) ? 'delete' : 'add'](item);
+    slow: ({ dataset: { item } }) => hold(item, place.held.has(item) ? null : 'slowed'),
+    pause: ({ dataset: { item } }) => hold(item, 'paused'),
+    /** Pausing asks first, or changes its mind. */
+    ask({ dataset: { item } }) {
+      place.asking = place.asking ? null : item;
       paint(place);
+      follow(item, place.asking ? 'pause' : 'ask');
     },
     order({ dataset: { item } }) {
       place.byMemory = item === 'memory';
@@ -406,6 +426,7 @@ export function mountPanel(box, { open = null, page = 'home', onSettings, say, r
   const set = (changes) => {
     Object.assign(place, changes);
     paint(place);
+    onMac?.(place);
   };
   return { reset, set };
 }
