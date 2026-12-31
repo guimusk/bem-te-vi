@@ -2,7 +2,7 @@ import BirdCore
 import SwiftUI
 
 struct PanelView: View {
-    enum Page: String { case runs, projects, commits, usage }
+    enum Page: String { case runs, projects, commits, usage, mac }
     static let width = 380.0
 
     #if DEBUG
@@ -11,6 +11,7 @@ struct PanelView: View {
     @State private var page = Page.runs
     #endif
 
+    @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -19,15 +20,17 @@ struct PanelView: View {
             case .runs:
                 RunsView(
                     choose: { turn(to: .projects) }, openCommits: { turn(to: .commits) },
-                    openUsage: { turn(to: .usage) }
+                    openUsage: { turn(to: .usage) }, openMac: { turn(to: .mac) }
                 )
                 .transition(slide(from: -1))
             case .projects: ProjectsView(close: { turn(to: .runs) }).transition(slide(from: 1))
             case .commits: CommitsPage(close: { turn(to: .runs) }).transition(slide(from: 1))
             case .usage: UsagePage(close: { turn(to: .runs) }).transition(slide(from: 1))
+            case .mac: LoadPage(close: { turn(to: .runs) }).transition(slide(from: 1))
             }
         }
         .frame(width: Self.width)
+        .background(Sight { [load = model.load] in load.look($0) })
         .onDisappear { page = .runs }
     }
 
@@ -47,7 +50,7 @@ struct PanelView: View {
 private struct RunsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let choose: () -> Void, openCommits: () -> Void, openUsage: () -> Void
+    let choose: () -> Void, openCommits: () -> Void, openUsage: () -> Void, openMac: () -> Void
     /// The item showing its details. One at a time, so the list doesn't get lost.
     #if DEBUG
     @State private var expanded = UserDefaults.standard.string(forKey: "open")
@@ -102,6 +105,7 @@ private struct RunsView: View {
             } else if let notice = model.notice {
                 NoticeView(notice: notice).transition(.blurReplace)
             }
+            if model.isHot { HeatNotice().transition(.blurReplace) }
             if let low = model.usage.low { LowLimitNotice(low: low).transition(.blurReplace) }
 
             if model.commits.isShown, !model.follows.isEmpty { CommitsSection(openDetails: openCommits) }
@@ -126,6 +130,8 @@ private struct RunsView: View {
             }
 
             if !model.usage.shown.isEmpty { UsageSection(openDetails: openUsage) }
+
+            if model.load.isOn { LoadSection(openDetails: openMac) }
 
             let finished = monitor.finished.prefix(Monitor.recentLimit)
             if !finished.isEmpty {
@@ -180,6 +186,7 @@ private struct RunsView: View {
                 model.team.refresh()
                 model.commitsMonitor.refresh()
                 model.usage.refresh()
+                model.load.refresh()
             } label: {
                 Label {
                     Text("Atualizar")

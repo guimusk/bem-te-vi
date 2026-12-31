@@ -355,6 +355,45 @@ extension DemoSource {
     }
 }
 
+/// A made-up Mac at work.
+extension DemoSource {
+    /// `-load normal|hot|slowed|tight|calm|reading`, or `real` to look at this Mac
+    @MainActor static func load(_ store: UserDefaults) -> LoadMonitor {
+        let scene = store.string(forKey: "load") ?? ""
+        switch scene {
+        case "": return LoadMonitor(showing: nil, isOn: false)
+        case "reading": return LoadMonitor(showing: nil, isOn: true)
+        case "real":
+            // It shows and slows for real, but nothing is written for the next time.
+            let real = LoadMonitor(isOn: true, slowed: []) { _ in }
+            real.start()
+            return real
+        case "calm": return LoadMonitor(showing: MacBoard(load: 4, tasks: [], system: 3), isOn: true)
+        default: break
+        }
+        func task(
+            _ id: String, _ kind: MacTask.Kind, _ name: String, _ detail: String, _ load: Double, _ memory: Double,
+            kept: MacTask.Kept? = nil
+        ) -> MacTask {
+            MacTask(
+                id: id, kind: kind, name: name, detail: detail, load: load, memory: UInt64(memory * 1_073_741_824),
+                processes: [], isSlowed: scene == "slowed" && id == "tests", kept: kept)
+        }
+        let tasks = [
+            task("tests", .work(.tests), "Testes do aurora-web", "vitest, 6 processos", 34, 2.1),
+            task("simulator", .simulator, "Simulador", "11 processos", 12, 3.4),
+            task("claude", .agent(.claude), "Claude Code", "3 processos", 6, 0.9, kept: .agent),
+            task("server", .work(.server), "Servidor do aurora-web", "vite, 2 processos", 4, 0.6),
+            task(
+                "terminal", .app("/System/Applications/Utilities/Terminal.app"), "Terminal", "4 processos", 1.2, 0.2,
+                kept: .tool),
+        ]
+        return LoadMonitor(
+            showing: MacBoard(load: scene == "hot" ? 91 : 68, tasks: tasks, others: 1.8, othersCount: 14, system: 9),
+            isOn: true, heat: scene == "hot" ? .hot : .normal, memory: scene == "tight" ? .tight : .plenty)
+    }
+}
+
 /// A made-up year, always the same for the same day.
 extension DemoSource {
     /// `-analytics year|rhythm|projects|runs|pulls|today -team YES -period 30|91|364 -in aurora/aurora-web`
@@ -479,8 +518,9 @@ extension DemoSource {
             .init(mark: .failed), .init(items: [run("a", 3, .cancelled)]), .init(mark: .unknown),
             .init(items: (0..<6).map { run("\($0)", $0) }), .init(items: [run("a", 3)], title: "Tests"),
         ]
-        // With `-usage` and `-limit`, a limit near its end too.
-        let low = DemoSource.usage(.standard).low
+        // With `-usage` and `-limit`, a limit near its end too. With `-load hot`, the heat.
+        let isHot = DemoSource.load(.standard).heat.matters
+        let sign = isHot ? BarSign.hot : DemoSource.usage(.standard).low.map(BarSign.low)
         let zoom: CGFloat = 3
         let cell = NSSize(width: 300, height: 84)
         let sheet = NSImage(size: NSSize(width: 7 * cell.width, height: 20 * cell.height), flipped: true) { _ in
@@ -494,7 +534,7 @@ extension DemoSource {
                             var bar = BarAnimator(style: style)
                             bar.show(scene, style: style, now: 0)
                             bar.calm = true
-                            var icon = StatusItem.image(bar.frame(at: 0), low: low)
+                            var icon = StatusItem.image(bar.frame(at: 0), sign: sign)
                             if icon.isTemplate, look == .darkAqua { icon = whitened(icon) }
                             let x: CGFloat = CGFloat(i % 7) * cell.width + 8
                             let y: CGFloat = top + CGFloat(line * 2 + i / 7) * cell.height + 8

@@ -3,7 +3,7 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, alerts, projects, commits, usage, icon, account
+    case general, alerts, projects, commits, usage, mac, icon, account
     var id: Self { self }
 
     var title: String {
@@ -13,6 +13,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .projects: "Projetos"
         case .commits: "Commits"
         case .usage: "Uso de IA"
+        case .mac: "Este Mac"
         case .icon: "Barra de menus"
         case .account: "Conta do GitHub"
         }
@@ -25,6 +26,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .projects: "folder"
         case .commits: "chart.line.uptrend.xyaxis"
         case .usage: "sparkle"
+        case .mac: "gauge.with.dots.needle.33percent"
         case .icon: "menubar.rectangle"
         case .account: "person.crop.circle"
         }
@@ -85,6 +87,7 @@ struct SettingsView: View {
                 case .alerts: AlertSettings()
                 case .commits: CommitsSettings()
                 case .usage: UsageSettings()
+                case .mac: LoadSettings()
                 case .icon: BarSettings()
                 case .account: AccountSettings()
                 case .projects: EmptyView()

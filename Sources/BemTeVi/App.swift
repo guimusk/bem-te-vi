@@ -30,6 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func openSettings() { settings?.show() }
 
+    /// Nothing stays slow without someone to put it back.
+    func applicationWillTerminate(_ notification: Notification) { model?.load.restoreAll() }
+
     /// A click on the Dock icon, or opening the app again from the Finder or Spotlight: with the menu bar icon
     /// hidden behind the notch, there would be no other way in.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -120,6 +123,7 @@ final class AppModel {
     let commitsMonitor: CommitsMonitor
     let reader: AnalyticsReader
     let usage: UsageMonitor
+    let load: LoadMonitor
     let singer = Singer()
     let translator = Translator()
 
@@ -179,6 +183,30 @@ final class AppModel {
             usage.set(aiTools)
         }
     }
+    /// Shows who weighs on the Mac. Off at first: it looks at every program that is open.
+    var readsLoad: Bool {
+        didSet {
+            keep(readsLoad, "readsLoad")
+            load.set(readsLoad)
+        }
+    }
+    /// Says so in the menu bar and in the panel.
+    var warnsHeat: Bool { didSet { keep(warnsHeat, "warnsHeat") } }
+    /// Offers to slow a task down. Without it, the app only shows them.
+    var slowsTasks: Bool {
+        didSet {
+            keep(slowsTasks, "slowsTasks")
+            if !slowsTasks { load.restoreAll() }
+        }
+    }
+    var isHot: Bool { load.isOn && warnsHeat && load.heat.matters }
+    /// The demo's choices can't stay for the next time.
+    private func keep(_ value: Bool, _ key: String) {
+        if store.string(forKey: "demo") == nil { store.set(value, forKey: key) }
+    }
+    /// The app the person was in before opening the panel, which puts this one in front.
+    @ObservationIgnored private var front: Int32?
+
     /// Shows the step's name beside the icon. Off at first: when it doesn't fit, macOS hides the whole icon.
     var stepInBar: Bool { didSet { store.set(stepInBar, forKey: "stepInBar") } }
     /// How the CI appears together with the bird.
@@ -202,6 +230,9 @@ final class AppModel {
 
     init() {
         store.register(defaults: ["notifyStart": true, "notifyTeam": true, "inDock": true, "translates": true])
+        store.register(defaults: ["warnsHeat": true, "slowsTasks": true])
+        warnsHeat = store.bool(forKey: "warnsHeat")
+        slowsTasks = store.bool(forKey: "slowsTasks")
         notifyTeam = store.bool(forKey: "notifyTeam")
         muted = MutedCues.read(
             saved: store.stringArray(forKey: "mutedSounds"), teamSound: store.object(forKey: "teamSound") as? Bool)
@@ -229,6 +260,8 @@ final class AppModel {
             let demo = DemoSource(scene: scene)
             usage = DemoSource.usage(store)
             aiTools = usage.tools
+            load = DemoSource.load(store)
+            readsLoad = load.isOn
             me = { try await demo.me() }
             let follows = scene == "empty" ? [] : DemoSource.follows
             self.follows = follows
@@ -257,6 +290,11 @@ final class AppModel {
             claude: Bundle.main.resourceURL.map {
                 ClaudeLink(source: $0.appending(path: "claude-extension").path(percentEncoded: false))
             })
+        let readsLoad = store.bool(forKey: "readsLoad")
+        self.readsLoad = readsLoad
+        load = LoadMonitor(isOn: readsLoad, slowed: store.stringArray(forKey: "slowed") ?? []) {
+            UserDefaults.standard.set($0, forKey: "slowed")
+        }
         let source = GitHubClient()
         me = { try await source.me() }
         monitor = Monitor(repos: Self.withRuns(follows), source: source)
@@ -291,6 +329,21 @@ final class AppModel {
         team.start()
         commitsMonitor.start()
         usage.start()
+        followFront()
+        load.start()
+    }
+
+    private func followFront() {
+        let workspace = NSWorkspace.shared
+        front = workspace.frontmostApplication?.processIdentifier
+        workspace.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let pid = app?.processIdentifier
+            MainActor.assumeIsolated { if pid != getpid() { self?.front = pid } }
+        }
+        load.hands = { [weak self] in Hands(front: self?.front, listening: Singer.listening) }
     }
 
     // MARK: - Projects
@@ -370,6 +423,9 @@ final class AppModel {
         commits.reset()
         aiTools = []
         if usage.isLinked { usage.link(false) }
+        readsLoad = false
+        warnsHeat = true
+        slowsTasks = true
     }
 
     // MARK: - News
