@@ -183,6 +183,51 @@ final class FakeSource: RunsSource, @unchecked Sendable {
 @MainActor @Suite struct MonitorTests {
     func monitor(_ source: FakeSource, _ repos: [String] = [repo]) -> Monitor { Monitor(repos: repos, source: source) }
 
+    /// How many times whoever draws all of this is told to draw it again.
+    @MainActor private final class Redraws {
+        var count = 0
+        func follow(_ monitor: Monitor) {
+            withObservationTracking {
+                _ = (monitor.icon, monitor.active, monitor.finished, monitor.notice, monitor.lastRead)
+                _ = (monitor.progress, monitor.currentStep, monitor.loaded)
+            } onChange: {
+                MainActor.assumeIsolated {
+                    self.count += 1
+                    // The change is only in place after this call.
+                    Task { self.follow(monitor) }
+                }
+            }
+        }
+    }
+
+    @Test func aRoundWithoutNewsDrawsOnlyTheTimeOfTheRead() async {
+        let repos = (0..<30).map { "davi/projeto-\($0)" }
+        let source = FakeSource()
+        for repo in repos { source.pages[repo] = .success([]) }
+        let monitor = monitor(source, repos)
+        await monitor.poll(now: t0)
+        // Nothing new from here on.
+        for repo in repos { source.pages[repo] = .success(nil) }
+        let redraws = Redraws()
+        redraws.follow(monitor)
+        await monitor.poll(now: t0.addingTimeInterval(60))
+        #expect(redraws.count == 1)
+        #expect(monitor.lastRead == t0.addingTimeInterval(60))
+    }
+    @Test func newsIsStillToldAtOnce() async {
+        let source = FakeSource()
+        source.pages[repo] = .success([])
+        let monitor = monitor(source)
+        await monitor.poll(now: t0)
+        let redraws = Redraws()
+        redraws.follow(monitor)
+        source.pages[repo] = .success([make(1, "in_progress")])
+        await monitor.poll(now: t0.addingTimeInterval(60))
+        #expect(redraws.count >= 1)
+        #expect(monitor.active.count == 1)
+        #expect(monitor.icon == .busy(1))
+    }
+
     @Test func followsARunFromStartToFinish() async {
         let source = FakeSource()
         let now = Date.now
