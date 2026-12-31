@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bem-te-vi · o pássaro que canta quando a equipe sobe código</title>
-<meta name="description" content="Um pássaro na barra de menus do Mac que canta quando um colega sobe algo no GitHub e acompanha o CI. Grátis e de código aberto, licença MIT.">
+<meta name="description" content="Um ajudante na barra do Mac para quem programa: CI, equipe, uso de IA e o que pesa no computador. Grátis e de código aberto, licença MIT.">
 <meta name="theme-color" content="#0c0d0e">
 <link rel="canonical" href="https://bemtevi.serkover.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bemtevi.serkover.com/">
 <meta property="og:title" content="Bem-te-vi · um colega subiu algo, ele canta">
-<meta property="og:description" content="Um pássaro na barra de menus do Mac que mostra o que a equipe sobe no GitHub e acompanha o CI. Grátis e de código aberto.">
+<meta property="og:description" content="Um ajudante na barra do Mac para quem programa: CI, equipe, uso de IA e o que pesa no computador. Grátis e de código aberto.">
 <meta property="og:locale" content="pt_BR">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,17 +25,17 @@
 <nav class="menu" aria-label="Principal">
   <button class="bird" id="bird" type="button" aria-label="Ouvir o canto"><svg viewBox="9 6 82 82" aria-hidden="true"></svg></button>
   <a class="brand" href="#inicio">Bem-te-vi</a>
-  <div class="links" id="links"><a href="#execucao">CI</a><a href="#analises">Análises</a><a href="#canto">Sons</a><a href="#instalar">Instalar</a><a href="#duvidas">Dúvidas</a></div>
+  <div class="links" id="links"><a href="#execucao">CI</a><a href="#uso-de-ia">Uso de IA</a><a href="#este-mac">Este Mac</a><a href="#analises">Análises</a><a href="#canto">Sons</a><a href="#instalar">Instalar</a><a href="#duvidas">Dúvidas</a></div>
   <button class="tray" id="tray" type="button" aria-expanded="false" aria-controls="drop" aria-label="Abrir o painel do app"><span class="icon" data-icon></span></button>
   <span class="clock" data-clock></span>
-  <div class="panel drop" id="drop" data-panel="team run" hidden></div>
+  <div class="panel drop" id="drop" data-panel="team run usage load" hidden></div>
 </nav>
 
 <header class="band hero" id="inicio">
   <!-- What it is for, in one breath. Then the Mac shows it. -->
   <div class="pitch">
     <h1>Você programa. Ele fica de olho.</h1>
-    <p class="lead">O Bem-te-vi é um ajudante na barra do Mac para o dia a dia de quem programa hoje: mostra o CI e o que a equipe sobe no GitHub.</p>
+    <p class="lead">O Bem-te-vi é um ajudante na barra do Mac para o dia a dia de quem programa hoje: CI, equipe, uso de IA e o que pesa no computador.</p>
     <p class="buttons"><a class="button dark" href="#instalar">Instalar</a><a class="button clear" href="https://github.com/guimusk/bem-te-vi">Ver no GitHub</a></p>
   </div>
 
@@ -83,7 +83,7 @@
         </div>
 
         <div class="notice" data-mac="notice" aria-hidden="true"><svg viewBox="0 0 100 100" data-face></svg><div><b></b><span></span></div></div>
-        <div class="pop" data-mac="pop" inert><div class="panel" id="mac-panel" data-panel="team run" data-mac="panel"></div></div>
+        <div class="pop" data-mac="pop" inert><div class="panel" id="mac-panel" data-panel="team run usage load" data-mac="panel"></div></div>
         <div class="hand" data-mac="hand" aria-hidden="true">
           <svg class="arrow" viewBox="0 0 24 32"><path d="M2 2v22.500l5.300-4.900 3.600 8.500 4-1.700-3.600-8.300h7.400z" fill="#000" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
           <svg class="ibeam" viewBox="0 0 16 32"><path d="M3 3c3 0 5 1 5 3v20c0 2-2 3-5 3M13 3c-3 0-5 1-5 3M13 29c-3 0-5-1-5-3" fill="none" stroke="#fff" stroke-width="2"/></svg>
@@ -127,6 +127,40 @@
       <div class="deck">
         <div class="say"><b id="step"></b><span id="time"></span></div>
       </div>
+    </div>
+  </section>
+
+  <section class="band sheet" id="uso-de-ia">
+    <div class="in">
+      <div class="opening">
+        <div>
+          <h2>Quanto ainda dá para usar</h2>
+          <p class="lead">O limite e os tokens de hoje, do Claude Code e do Codex.</p>
+        </div>
+        <form class="seg" id="limits"><fieldset><legend class="unseen">Situação do limite</legend><div><label><input type="radio" name="limits" value="plenty" checked><span>Folgado</span></label><label><input type="radio" name="limits" value="low"><span>No fim</span></label></div></fieldset></form>
+      </div>
+      <div class="stage">
+        <div class="menubar" aria-hidden="true"><span class="signed"><span class="icon" data-icon></span><span class="sign" data-sign></span></span><span data-clock></span></div>
+        <div class="panel wide" data-panel="usage"></div>
+      </div>
+      <p class="note">Vem desligado. O texto das conversas é descartado, e nada sai do seu Mac.</p>
+    </div>
+  </section>
+
+  <section class="band night" id="este-mac">
+    <div class="in">
+      <div class="opening">
+        <div>
+          <h2>Veja o que pesa no Mac</h2>
+          <p class="lead">Desacelere uma tarefa. Ela continua, e volta ao normal com um clique.</p>
+        </div>
+        <form class="seg" id="heat"><fieldset><legend class="unseen">Calor do Mac</legend><div><label><input type="radio" name="heat" value="normal" checked><span>Normal</span></label><label><input type="radio" name="heat" value="hot"><span>Quente</span></label></div></fieldset></form>
+      </div>
+      <div class="stage">
+        <div class="menubar" aria-hidden="true"><span class="signed"><span class="icon" data-icon></span><span class="sign" data-sign></span></span><span data-clock></span></div>
+        <div class="panel wide" data-panel="load"></div>
+      </div>
+      <p class="note">Vem desligado. Nada acontece sem o seu clique.</p>
     </div>
   </section>
 
@@ -215,7 +249,7 @@
     <div class="in">
       <h2 class="unseen">Em números</h2>
       <ul class="numbers">
-        <li><b>3 MB</b>de app</li>
+        <li><b>4 MB</b>de app</li>
         <li><b>0</b>servidores no meio</li>
         <li><b>0</b>bibliotecas de terceiros</li>
       </ul>
@@ -246,6 +280,8 @@ open dist/Bem-te-vi.app</pre>
         <details><summary>Funciona com repositório privado?</summary><p>Sim. O app usa o seu login do gh e mostra só os projetos que você escolher.</p></details>
         <details><summary>Onde fica a minha chave?</summary><p>Com o gh. O app nunca grava a chave e só a envia ao GitHub.</p></details>
         <details><summary>Funciona com o Woodpecker?</summary><p>Sim, sem outro login. O passo a passo continua na página do Woodpecker.</p></details>
+        <details><summary>Ele lê as minhas conversas com a IA?</summary><p>Só se você ligar o Uso de IA, e fica apenas com a contagem de tokens, a hora e o nome do projeto. O texto é descartado na hora.</p></details>
+        <details><summary>Como ele sabe o limite do Claude Code?</summary><p>O próprio Claude Code conta, por uma extensão pequena que o app põe quando você liga. Sem login e sem rede. Desligar apaga a extensão.</p></details>
         <details><summary>Ele mexe no meu CI?</summary><p>Não, só lê.</p></details>
         <details><summary>Serve para vigiar a equipe?</summary><p>Não. As análises mostram você ou a equipe somada, sem ranking nem histórico por colega.</p></details>
         <details><summary>Dá para usar sem som e sem animação?</summary><p>Dá. Cada som se desliga nos ajustes, e o app segue o Reduzir Movimento do Mac.</p></details>
@@ -255,7 +291,7 @@ open dist/Bem-te-vi.app</pre>
 </main>
 
 <footer class="band">
-  <div class="in"><span>Bem-te-vi, licença MIT. Sem relação com a Anthropic, o GitHub nem a Apple.</span><span>Dos mesmos autores: <a href="https://keys.serkover.com">Keys</a></span></div>
+  <div class="in"><span>Bem-te-vi, licença MIT. Sem relação com a Anthropic, a OpenAI, o GitHub nem a Apple.</span><span>Dos mesmos autores: <a href="https://keys.serkover.com">Keys</a></span></div>
 </footer>
 <p class="says" id="says" role="status"></p>
 </body>

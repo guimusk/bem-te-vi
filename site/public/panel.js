@@ -1,49 +1,10 @@
 // The app's panel, working: rows open in place, a pull request can be copied, projects picked, and it reads again.
 // The same words and rules as the app's PanelView.swift, on made-up people and projects.
 import { REST, face } from './bird.js';
+import { heatNotice, loadPage, loadSection } from './load.js';
 import { STEPS, run as pageRun } from './run.js';
-
-// Icons in the spirit of the system symbols the app uses.
-
-const drawn = (color, inner, width = 2) =>
-  `<svg class="${color}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}"` +
-  ` stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
-const disc = (color, sign) =>
-  drawn(color, `<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="${sign}" stroke="Canvas"/>`);
-const SYMBOLS = {
-  merge: drawn(
-    'merge',
-    '<circle cx="7" cy="5.5" r="2.3"/><circle cx="7" cy="18.5" r="2.3"/><circle cx="17.5" cy="13.5" r="2.3"/>' +
-      '<path d="M7 8v8M7 8c.6 3.4 3.8 5.3 8.2 5.5"/>',
-  ),
-  pull: drawn(
-    'good',
-    '<circle cx="6.5" cy="5.5" r="2.3"/><circle cx="6.5" cy="18.5" r="2.3"/><circle cx="17.5" cy="18.5" r="2.3"/>' +
-      '<path d="M6.5 8v8M17.5 16V9.5a3 3 0 0 0-3-3H11M13.2 4l-2.5 2.5L13.2 9"/>',
-  ),
-  commit: drawn('quiet', '<circle cx="12" cy="12" r="9"/><path d="M12 16.5v-9M8.5 11 12 7.5l3.5 3.5"/>'),
-  passed: disc('good', 'm7.5 12.4 3 3 6-6.5'),
-  failed: disc('bad', 'm8.7 8.7 6.6 6.6m0-6.6-6.6 6.6'),
-  queued: disc('wait', 'M12 7v5l3 2'),
-  running: drawn('run', '<circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/>', 2.6),
-  chevron: drawn('chevron', '<path d="m8 4 8 8-8 8"/>', 3.4),
-  copy: drawn(
-    '',
-    '<rect x="9" y="9" width="11" height="11" rx="2.5"/>' +
-      '<path d="M5.5 15A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5"/>',
-  ),
-  done: drawn('', '<path d="m5 12.5 4.5 4.5L19 7.5" pathLength="1"/>', 2.6),
-  again: drawn('', '<path d="M20 12a8 8 0 1 1-2.5-5.8M20 3.5v4.5h-4.5"/>'),
-  folder: drawn('', '<path d="M3 7.5a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
-  bars: drawn('', '<path d="M4 20h16M7 16.5v-5M12 16.5v-11M17 16.5v-7.5"/>'),
-  sliders: drawn('', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>'),
-  ring:
-    '<svg class="run" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true">' +
-    '<circle cx="12" cy="12" r="9" opacity=".25"/><circle data-ring cx="12" cy="12" r="9" pathLength="100" transform="rotate(-90 12 12)"/></svg>',
-  translate: drawn('quiet', '<path d="M3 6h11M8.5 3.500V6M12 6c-1 4.500-4 7.500-8 9M5.500 9c1.200 2.600 3.500 4.600 6.500 5.600M12.500 21l4.300-10 4.200 10M14 17.700h5.600"/>'),
-  // GitHub's own mark, untouched, from its Octicons.
-  github: '<svg class="mark" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>',
-};
+import { SYMBOLS } from './symbols.js';
+import { limitNotice, usagePage, usageSection } from './usage.js';
 
 const ACTIONS = { commit: 'subiu commit', pull: 'abriu um PR', merge: 'fez merge' };
 const PROJECTS = ['aurora-web', 'aurora-api', 'aurora-ios', 'aurora-docs'];
@@ -270,11 +231,16 @@ function home(place) {
   const title = !followed.size ? 'Vamos começar' : !isActive ? 'Nada rodando' : now.state === 'queued' ? '1 na fila' : '1 rodando';
   const section = (name, rows) => (rows ? `<small class="title">${name}</small>${rows}` : '');
   const list = (items, draw) => items.map((item) => draw(place, item)).join('');
+  const has = (part) => place.parts.includes(part);
   return (
     `<div class="top"><svg viewBox="0 0 100 100" aria-hidden="true">${face()}</svg><div><b>${title}</b>` +
     `<small>${place.isReading ? 'Lendo o GitHub…' : `Lido às ${lastRead}`}</small></div></div>` +
+    (has('load') ? heatNotice(place) : '') +
+    (has('usage') ? limitNotice(place.limits) : '') +
     section('Equipe', list(team, newsRow)) +
     section('Rodando e na fila', isActive ? liveRow(place) : '') +
+    (has('usage') ? usageSection(place.limits) : '') +
+    (has('load') ? loadSection(place) : '') +
     section('Últimas terminadas', list(finished, finishedRow)) +
     `<div class="foot"><button type="button" data-do="again" class="${place.isReading ? 'turning' : ''}" title="Atualizar" aria-label="Atualizar">${SYMBOLS.again}</button>` +
     `<button type="button" data-do="projects">${SYMBOLS.folder}Projetos</button>` +
@@ -283,8 +249,10 @@ function home(place) {
   );
 }
 
+const head = (title) => `<div class="head"><button type="button" data-do="back" aria-label="Voltar">${SYMBOLS.chevron}</button>${title}</div>`;
+
 const projects = () =>
-  `<div class="head"><button type="button" data-do="back" aria-label="Voltar">${SYMBOLS.chevron}</button>Projetos</div>` +
+  head('Projetos') +
   PROJECTS.map(
     (name) =>
       `<label class="pick"><span>${name}</span><input type="checkbox" role="switch" data-project="${name}"${followed.has(name) ? ' checked' : ''}></label>`,
@@ -295,7 +263,10 @@ const closed = () =>
   `<div class="closed"><svg viewBox="0 0 100 100" aria-hidden="true">${face({ ...REST, blink: 1 })}</svg><p>O app foi fechado.</p>` +
   '<button class="tool" type="button" data-do="home">Abrir de novo</button></div>';
 
-const PAGES = { home, projects, closed };
+const usage = ({ limits }) => head('Uso de IA') + usagePage(limits);
+const load = (place) => head('Este Mac') + loadPage(place, place.open);
+
+const PAGES = { home, projects, usage, load, closed };
 
 // Drawing: the whole page only when something in it changes, and just the moving parts in between.
 
@@ -315,9 +286,10 @@ function paint(place) {
   const { box, run, news } = place;
   const { state, step, time } = run.now;
   const isLive = place.parts.includes('run');
-  const key = JSON.stringify([place.page, place.isReading, lastRead, news.list[0].id, [...followed], isLive && [state, step]]);
+  const key = JSON.stringify([place.page, place.isReading, lastRead, news.list[0].id, [...followed], isLive && [state, step], place.limits, place.isHot, place.byMemory, [...place.slowed], clock()]);
   if (place.key !== key) {
     place.key = key;
+    box.dataset.page = place.page;
     const focused = box.contains(document.activeElement) && document.activeElement;
     box.innerHTML = PAGES[place.page](place);
     // The keyboard stays where it was, or goes to the start of the new page.
@@ -337,8 +309,9 @@ export function paintPanels() {
 }
 
 /** Puts a panel in a box, which says in `data-panel` what it shows. `say` tells the visitor something in passing. */
-export function mountPanel(box, { open = null, onSettings, say, run = pageRun, news = shared }) {
-  const place = { box, run, news, parts: box.dataset.panel, page: 'home', open, inSight: true };
+export function mountPanel(box, { open = null, page = 'home', onSettings, say, run = pageRun, news = shared }) {
+  const mac = { limits: 'plenty', isHot: false, byMemory: false, slowed: new Set() };
+  const place = { box, run, news, parts: box.dataset.panel, page, open, inSight: true, ...mac };
   places.push(place);
   watcher.observe(box);
   paint(place);
@@ -350,10 +323,11 @@ export function mountPanel(box, { open = null, onSettings, say, run = pageRun, n
   const goTo = (page) => {
     place.page = page;
     paint(place);
-    // The projects are to the right of the panel: each page comes from its own side.
+    box.scrollTop = 0;
+    // The other pages are to the right of the first one: each comes from its own side.
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (const part of box.children) {
-      part.animate([{ opacity: 0, translate: page === 'projects' ? '40px 0' : '-40px 0' }, {}], { duration: 280, easing: 'ease-out' });
+      part.animate([{ opacity: 0, translate: page === 'home' ? '-40px 0' : '40px 0' }, {}], { duration: 280, easing: 'ease-out' });
     }
   };
   let undo = 0;
@@ -363,13 +337,24 @@ export function mountPanel(box, { open = null, onSettings, say, run = pageRun, n
   };
   /** Back to the first page, with everything closed and nothing copied. */
   const reset = () => {
-    Object.assign(place, { page: 'home', open, copied: null, key: '' });
+    Object.assign(place, { page: 'home', open, copied: null, key: '', byMemory: false, slowed: new Set() });
     paint(place);
   };
   const actions = {
     home: () => goTo('home'),
     back: () => goTo('home'),
     projects: () => goTo('projects'),
+    usage: () => goTo('usage'),
+    load: () => goTo('load'),
+    /** Slows a task down, or puts it back to normal. */
+    slow({ dataset: { item } }) {
+      place.slowed[place.slowed.has(item) ? 'delete' : 'add'](item);
+      paint(place);
+    },
+    order({ dataset: { item } }) {
+      place.byMemory = item === 'memory';
+      paint(place);
+    },
     quit: () => goTo('closed'),
     insights: () => document.querySelector('#analises').scrollIntoView(),
     settings: onSettings,
@@ -405,7 +390,24 @@ export function mountPanel(box, { open = null, onSettings, say, run = pageRun, n
     else if (button) actions[button.dataset.do](button, altKey, isTrusted);
   });
   box.addEventListener('change', ({ target }) => followed[target.checked ? 'add' : 'delete'](target.dataset.project));
-  return { reset };
+  // Under the pointer, the words over the chart of the tokens tell that hour.
+  let quiet = null;
+  const tellHour = ({ type, target }) => {
+    const words = box.querySelector('[data-words]');
+    if (!words) return;
+    const tell = type === 'pointerover' && target.closest('[data-tell]')?.dataset.tell;
+    if (tell) quiet ??= words.textContent;
+    if (tell || quiet) words.textContent = tell || quiet;
+    if (!tell) quiet = null;
+  };
+  box.addEventListener('pointerover', tellHour);
+  box.addEventListener('pointerleave', tellHour);
+  /** Changes how the Mac or the limits are. */
+  const set = (changes) => {
+    Object.assign(place, changes);
+    paint(place);
+  };
+  return { reset, set };
 }
 
 // Holding Option shows what the click will do, as the Mac's own menus do.

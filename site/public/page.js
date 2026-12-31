@@ -2,11 +2,13 @@
 import { REST, face, glyph } from './bird.js';
 import { BarIcon, STYLES } from './bar.js';
 import { mountInsights } from './insights.js';
+import { heatSign } from './load.js';
 import { clock, copyText, mountPanel, paintPanels } from './panel.js';
 import { makeMac } from './mac.js';
 import { makeRail } from './rail.js';
 import { STEPS, run } from './run.js';
 import { CUES, hush, perform } from './sounds.js';
+import { limitSign } from './usage.js';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector) => document.querySelectorAll(selector);
@@ -251,13 +253,26 @@ document.addEventListener('keydown', ({ key }) => {
   openPanel(false);
   tray.focus();
 });
-all('[data-panel]:not(#mac-panel)').forEach((box) =>
-  mountPanel(box, {
+for (const box of all('[data-panel]:not(#mac-panel)')) {
+  const { panel: parts } = box.dataset;
+  const panel = mountPanel(box, {
     say,
-    open: { team: 'n1', english: 'en' }[box.dataset.panel] ?? null,
+    open: { english: 'en', load: 'tests' }[parts] ?? null,
+    page: { usage: 'usage', load: 'load' }[parts],
     onSettings: openStyles,
-  }),
-);
+  });
+  // The choice above the panel changes it, and what the menu bar says beside the bird.
+  const form = box.closest('.in')?.querySelector('form.seg');
+  if (!form) continue;
+  const choose = () => {
+    const { limits = 'plenty', heat } = Object.fromEntries(new FormData(form));
+    const isHot = heat === 'hot';
+    panel.set({ limits, isHot });
+    form.parentElement.nextElementSibling.querySelector('[data-sign]').innerHTML = heatSign(isHot) || limitSign(limits);
+  };
+  form.addEventListener('change', choose);
+  choose();
+}
 
 mountInsights($('studio'), $('sight'), $('day'), $('whisper'));
 
