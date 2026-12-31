@@ -21,6 +21,10 @@ So we especially care about:
   project's name may be kept, and only in memory. It never reads their logins.
 - **The Claude Code extension doing more than it says.** Added only when the person asks, it may write the
   percentages and times of the plan's limit in one file on this Mac. It never looks at prompts, answers, tools or files.
+- **The app touching a program nobody asked it to.** With Este Mac on, it may slow down one of the person's own programs,
+  only after a click, and has to bring it back. It never ends or pauses one.
+- **Commands or environment variables leaking.** To name a task, it looks for known tools in the first words of a
+  command, which may hold a password. Only which tool it was may be kept, and the environment is never looked at.
 - **Text from GitHub being trusted.** Titles, branches and names are written by other people. They are
   only ever shown as text, and only `https://github.com` links are opened.
 

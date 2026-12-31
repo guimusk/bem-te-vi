@@ -123,6 +123,17 @@ back. One click shows who did what, and what is running on GitHub Actions or Woo
 - Off until you turn on each one in **Ajustes** (Settings), under **Uso de IA**. See [Privacy](#privacy) for what is
   read.
 
+**Este Mac (this Mac)**
+- How busy the processor is, whether there is memory to spare and whether the Mac is hot.
+- Who weighs the most, in words you know: "Testes do aurora-web" instead of six processes called `node`. What Claude
+  Code or Codex started is apart from them.
+- **Desacelerar** (slow down) leaves a task only with what the others don't use. It goes on working, only slower, and is
+  back to normal with a click or when the app closes. Nothing happens without a click.
+- Never offered for macOS, the app in use, whoever is using the microphone, terminals, editors, Claude and Codex, databases
+  and file copies.
+- When the Mac gets hot, a thermometer shows up beside the bird, and the panel says who weighs the most.
+- Off until you turn it on in **Ajustes** (Settings), under **Este Mac**.
+
 **GitHub Actions**
 - What is running and queued, with the current step, how many are done, the time and the machine.
 - The last runs that finished, with the result and how long they took.
@@ -183,7 +194,7 @@ bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or use
 
 ## Privacy
 
-- **It only reads, and over the network only from GitHub.** The app talks to `api.github.com` and to nothing else. It
+- **Over the network it only reads, and only from GitHub.** The app talks to `api.github.com` and to nothing else. It
   has no server, no account of its own and no analytics.
 - **It never saves your login.** It asks `gh` for the token you already have on this Mac, keeps it in
   memory and sends it only to GitHub.
@@ -202,6 +213,12 @@ bird, hold <kbd>⌘</kbd> and drag a few other icons out of the menu bar, or use
   Code runs it and it writes how much of the limit is used and when it renews, nothing else, in
   `~/Library/Application Support/Bem-te-vi`. No login is read, nothing is asked over the network and your own settings
   aren't touched. Turning it off deletes both.
+- **It looks at the programs that are open only if you turn it on**, in Ajustes, Este Mac. It asks macOS for the name, the
+  processor time and the memory of each one. For developer tools it also takes the folder, to find the project's name, and
+  looks for the names of known tools in the first four words of the command, keeping only which one it was. macOS hands
+  over the program's environment variables in the same answer: they are never looked at. It is all held in memory.
+- **It touches a program only when you click Desacelerar**, and only yours. What it slowed is written in its preferences,
+  as process numbers, so that it can put everything back even after a crash.
 - **Translations are made by macOS on this Mac.** The text goes nowhere else.
 - **It keeps almost nothing.** The projects you follow, the teammates you compare with and your settings
   stay in the app's preferences on this Mac. What the team did is held in memory and gone when you quit.
@@ -240,6 +257,11 @@ See [SECURITY.md](SECURITY.md) for what we care about most.
   for its limit.
 - The limits are as fresh as the last answer on this Mac: what you use elsewhere shows up only with the next one. Claude
   Code tells its limit only in subscription plans, and only in sessions opened after you turned it on.
+- The processor's share is of the whole Mac, with all its cores: 100% is everything busy. It may differ a little from
+  Activity Monitor, where 100% is one core. macOS doesn't tell what its own services use one by one, so they are together.
+- With the panel closed, nobody weighs anything: only macOS's own notices of heat and memory are heard. If something is
+  slowed down, the app looks every 30 seconds, to know what to put back.
+- Slowing down frees the processor, not the memory.
 - Only github.com for now, not GitHub Enterprise Server. A pull request from a fork shows up when it
   is opened, but later pushes to the fork don't.
 
@@ -290,6 +312,9 @@ Sources/BirdCore/        What the app knows, without any interface
   UsageReader.swift      Reads those files, only today's part and then only what is added
   UsageMonitor.swift     Counts again when macOS says a file changed
   Limits.swift           How much is left of each plan, and the extension that lets Claude Code tell it
+  Load.swift             Who weighs on the Mac: from processes to tasks, and which are never touched
+  LoadReader.swift       Asks macOS about the processes, slows them down and brings them back
+  LoadMonitor.swift      Looks again while the panel is open, and hears when the Mac gets hot
   Follow.swift           The projects on the list, and what the person wants from each
   Catalog.swift          The projects within reach, to pick from
   Monitor.swift          Follows GitHub Actions and Woodpecker
@@ -308,6 +333,7 @@ Sources/BemTeVi/         The app
   CommitsView.swift      Today's commits in the panel, their page, filter and settings
   CommitsChart.swift     The two charts, drawn by hand
   UsageView.swift        The tokens and the limits in the panel, their page and settings
+  LoadView.swift         This Mac in the panel, its page and settings
   AnalyticsWindow.swift  The window of the analytics
   AnalyticsView.swift    Its six views
   AnalyticsCharts.swift  Their heat maps, columns and bars, drawn by hand

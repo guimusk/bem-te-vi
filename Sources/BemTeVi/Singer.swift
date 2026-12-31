@@ -62,17 +62,22 @@ final class Singer {
     /// Some app is recording now, probably in a call. This neither opens the microphone nor asks for permission.
     /// It asks app by app: a headset that plays and records on one device would look busy just by playing music.
     static var microphoneInUse: Bool { !listeners.isEmpty }
+    /// The processes behind them.
+    static var listening: Set<Int32> { Set(recording.map(processID)) }
 
     /// Apps that are recording, except the "Hey Siri" service, which listens all the time.
-    static var listeners: [String] {
+    static var listeners: [String] { recording.map(bundleID) }
+
+    private static var recording: [AudioObjectID] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var list = address(kAudioHardwarePropertyProcessObjectList)
         var size = UInt32(0)
         guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr, size > 0 else { return [] }
         var processes = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(system, &list, 0, nil, &size, &processes) == noErr else { return [] }
-        return processes.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).filter(isListening).map(bundleID)
-            .filter { !$0.hasPrefix("com.apple.CoreSpeech") && !$0.hasPrefix("com.apple.corespeech") }
+        return processes.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).filter { process in
+            isListening(process) && !bundleID(process).lowercased().hasPrefix("com.apple.corespeech")
+        }
     }
 
     private static func isListening(_ process: AudioObjectID) -> Bool {
@@ -80,6 +85,14 @@ final class Singer {
         var size = UInt32(MemoryLayout<UInt32>.size)
         var input = address(kAudioProcessPropertyIsRunningInput)
         return AudioObjectGetPropertyData(process, &input, 0, nil, &size, &running) == noErr && running != 0
+    }
+
+    private static func processID(_ process: AudioObjectID) -> Int32 {
+        var pid = pid_t(-1)
+        var size = UInt32(MemoryLayout<pid_t>.size)
+        var it = address(kAudioProcessPropertyPID)
+        AudioObjectGetPropertyData(process, &it, 0, nil, &size, &pid)
+        return pid
     }
 
     private static func bundleID(_ process: AudioObjectID) -> String {

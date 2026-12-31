@@ -16,7 +16,7 @@ final class StatusItem: NSObject {
     private var clock: Timer?
     /// What is on screen now, so the same picture is never sent twice.
     private var painted: BarFrame?
-    private var paintedLow: LowLimit?
+    private var paintedSign: BarSign?
     private var displayAsleep = false
 
     private static let height = 22.0
@@ -81,10 +81,14 @@ final class StatusItem: NSObject {
 
     private func update() {
         var (scene, label) = situation()
-        if let low = model.usage.low {
+        let sign = sign
+        switch sign {
+        case .hot: label += ". O Mac está quente"
+        case .low(let low):
             label += ". \(low.tool.name): resta \(low.left)% \(Words.ofWindow(low.window.minutes))"
             // One number at a time.
             if scene.items.isEmpty, model.commits.inBar { scene.title = "" }
+        case nil: break
         }
         animator.calm = displayAsleep || Self.reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
         animator.show(scene, style: model.barStyle, now: Self.now)
@@ -92,6 +96,9 @@ final class StatusItem: NSObject {
         item.button?.setAccessibilityLabel("Bem-te-vi. \(label)")
         paint()
     }
+
+    /// One at a time: a hot Mac comes before a limit.
+    private var sign: BarSign? { model.isHot ? .hot : model.usage.low.map(BarSign.low) }
 
     private func situation() -> (BarScene, String) {
         let monitor = model.monitor
@@ -160,15 +167,15 @@ final class StatusItem: NSObject {
         let frame = animator.frame(at: now)
         let singing = model.singer.current != nil
         let still = Self.reduceMotion
-        let low = model.usage.low
-        if singing || frame != painted || low != paintedLow {
+        let sign = sign
+        if singing || frame != painted || sign != paintedSign {
             let image = Self.image(
-                frame, pose: singing ? model.singer.pose(at: .now, reduceMotion: still) : nil, low: low)
+                frame, pose: singing ? model.singer.pose(at: .now, reduceMotion: still) : nil, sign: sign)
             // Changing the width lays out the whole menu bar again: only when needed.
             if item.length != image.size.width + 8 { item.length = image.size.width + 8 }
             item.button?.image = image
             painted = singing ? nil : frame
-            paintedLow = low
+            paintedSign = sign
         }
         clock?.invalidate()
         clock = nil
@@ -183,19 +190,19 @@ final class StatusItem: NSObject {
         clock = timer
     }
 
-    /// With a limit near its end, the agent's mark and what is left of it go after the bird, whatever the CI is doing.
-    static func image(_ frame: BarFrame, pose: Pose? = nil, low: LowLimit? = nil) -> NSImage {
+    /// The sign goes after the bird, whatever the CI is doing.
+    static func image(_ frame: BarFrame, pose: Pose? = nil, sign: BarSign? = nil) -> NSImage {
         var size = BarDrawing.size(frame, height: height)
         let bird = size.width
-        let sign = low.map { LowSign($0) }
-        if let sign { size.width += LowSign.gap + sign.width }
+        let sign = sign.map { SignDrawing($0) }
+        if let sign { size.width += SignDrawing.gap + sign.width }
         if frame.colored || sign != nil {
             // In color macOS doesn't paint it for us: each menu bar asks for the drawing in its own tone.
             let image = NSImage(size: size, flipped: true) { _ in
                 guard let context = NSGraphicsContext.current?.cgContext else { return false }
                 let dark = isDark(.currentDrawing())
                 BarDrawing.draw(frame, in: context, height: height, palette: .colors(dark: dark), pose: pose)
-                sign?.draw(at: bird + LowSign.gap, height: height, dark: dark, in: context)
+                sign?.draw(at: bird + SignDrawing.gap, height: height, dark: dark, in: context)
                 return true
             }
             image.cacheMode = .never
@@ -227,27 +234,44 @@ final class StatusItem: NSObject {
     }
 }
 
-/// The mark in the ink of the menu bar and the number in color.
-private struct LowSign {
+/// What the menu bar says besides the CI, only while it matters.
+enum BarSign: Equatable {
+    case hot
+    /// A limit near its end: the agent's mark, and what is left of it.
+    case low(LowLimit)
+}
+
+/// The mark in the ink of the menu bar and the number in color. A thermometer needs no number.
+private struct SignDrawing {
     static let gap = 5.0
     private static let side = 13.0
-    let low: LowLimit, mark: NSImage?
-    @MainActor init(_ low: LowLimit) {
-        self.low = low
-        mark = ToolMark.images[low.tool] ?? nil
+    let sign: BarSign, mark: NSImage?
+    @MainActor init(_ sign: BarSign) {
+        self.sign = sign
+        switch sign {
+        case .hot:
+            mark = NSImage(systemSymbolName: "thermometer.high", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
+        case .low(let low): mark = ToolMark.images[low.tool] ?? nil
+        }
     }
 
     private func words(_ color: NSColor) -> NSAttributedString {
-        NSAttributedString(
+        guard case .low(let low) = sign else { return NSAttributedString() }
+        return NSAttributedString(
             string: "\(low.left)%",
             attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold), .foregroundColor: color,
             ])
     }
-    var width: Double { Self.side + 3 + ceil(words(.black).size().width) }
+    private var markSize: CGSize { sign == .hot ? mark?.size ?? .zero : CGSize(width: Self.side, height: Self.side) }
+    var width: Double {
+        sign == .hot ? ceil(markSize.width) : markSize.width + 3 + ceil(words(.black).size().width)
+    }
 
     func draw(at x: Double, height: Double, dark: Bool, in context: CGContext) {
-        let box = CGRect(x: x, y: (height - Self.side) / 2, width: Self.side, height: Self.side)
+        let box = CGRect(origin: CGPoint(x: x, y: (height - markSize.height) / 2), size: markSize)
+        let palette = BarDrawing.Palette.colors(dark: dark)
         if let mark {
             // Only its shape: painted over in one color.
             context.saveGState()
@@ -255,12 +279,12 @@ private struct LowSign {
             mark.draw(
                 in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             context.setBlendMode(.sourceIn)
-            context.setFillColor(dark ? .white : .black)
+            context.setFillColor(sign == .hot ? palette.bad : dark ? .white : .black)
             context.fill(box)
             context.endTransparencyLayer()
             context.restoreGState()
         }
-        let palette = BarDrawing.Palette.colors(dark: dark)
+        guard case .low(let low) = sign else { return }
         let color = low.left <= PlanLimit.spent ? palette.bad : palette.wait
         let text = words(NSColor(cgColor: color) ?? .labelColor)
         text.draw(at: CGPoint(x: box.maxX + 3, y: (height - text.size().height) / 2))
