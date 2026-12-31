@@ -102,6 +102,7 @@ private struct RunsView: View {
             } else if let notice = model.notice {
                 NoticeView(notice: notice).transition(.blurReplace)
             }
+            if let low = model.usage.low { LowLimitNotice(low: low).transition(.blurReplace) }
 
             if model.commits.isShown, !model.follows.isEmpty { CommitsSection(openDetails: openCommits) }
 
@@ -124,7 +125,7 @@ private struct RunsView: View {
                 }
             }
 
-            if !model.aiTools.isEmpty { UsageSection(openDetails: openUsage) }
+            if !model.usage.shown.isEmpty { UsageSection(openDetails: openUsage) }
 
             let finished = monitor.finished.prefix(Monitor.recentLimit)
             if !finished.isEmpty {

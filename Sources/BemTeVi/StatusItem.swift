@@ -16,6 +16,7 @@ final class StatusItem: NSObject {
     private var clock: Timer?
     /// What is on screen now, so the same picture is never sent twice.
     private var painted: BarFrame?
+    private var paintedLow: LowLimit?
     private var displayAsleep = false
 
     private static let height = 22.0
@@ -79,7 +80,12 @@ final class StatusItem: NSObject {
     }
 
     private func update() {
-        let (scene, label) = situation()
+        var (scene, label) = situation()
+        if let low = model.usage.low {
+            label += ". \(low.tool.name): resta \(low.left)% \(Words.ofWindow(low.window.minutes))"
+            // One number at a time.
+            if scene.items.isEmpty, model.commits.inBar { scene.title = "" }
+        }
         animator.calm = displayAsleep || Self.reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
         animator.show(scene, style: model.barStyle, now: Self.now)
         item.button?.toolTip = "Bem-te-vi. \(label)"
@@ -154,12 +160,15 @@ final class StatusItem: NSObject {
         let frame = animator.frame(at: now)
         let singing = model.singer.current != nil
         let still = Self.reduceMotion
-        if singing || frame != painted {
-            let image = Self.image(frame, pose: singing ? model.singer.pose(at: .now, reduceMotion: still) : nil)
+        let low = model.usage.low
+        if singing || frame != painted || low != paintedLow {
+            let image = Self.image(
+                frame, pose: singing ? model.singer.pose(at: .now, reduceMotion: still) : nil, low: low)
             // Changing the width lays out the whole menu bar again: only when needed.
             if item.length != image.size.width + 8 { item.length = image.size.width + 8 }
             item.button?.image = image
             painted = singing ? nil : frame
+            paintedLow = low
         }
         clock?.invalidate()
         clock = nil
@@ -174,14 +183,19 @@ final class StatusItem: NSObject {
         clock = timer
     }
 
-    static func image(_ frame: BarFrame, pose: Pose? = nil) -> NSImage {
-        let size = BarDrawing.size(frame, height: height)
-        if frame.colored {
+    /// With a limit near its end, the agent's mark and what is left of it go after the bird, whatever the CI is doing.
+    static func image(_ frame: BarFrame, pose: Pose? = nil, low: LowLimit? = nil) -> NSImage {
+        var size = BarDrawing.size(frame, height: height)
+        let bird = size.width
+        let sign = low.map { LowSign($0) }
+        if let sign { size.width += LowSign.gap + sign.width }
+        if frame.colored || sign != nil {
             // In color macOS doesn't paint it for us: each menu bar asks for the drawing in its own tone.
             let image = NSImage(size: size, flipped: true) { _ in
                 guard let context = NSGraphicsContext.current?.cgContext else { return false }
-                BarDrawing.draw(
-                    frame, in: context, height: height, palette: .colors(dark: isDark(.currentDrawing())), pose: pose)
+                let dark = isDark(.currentDrawing())
+                BarDrawing.draw(frame, in: context, height: height, palette: .colors(dark: dark), pose: pose)
+                sign?.draw(at: bird + LowSign.gap, height: height, dark: dark, in: context)
                 return true
             }
             image.cacheMode = .never
@@ -210,6 +224,46 @@ final class StatusItem: NSObject {
     private static func isDark(_ appearance: NSAppearance) -> Bool {
         let match = appearance.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark])
         return match == .darkAqua || match == .vibrantDark
+    }
+}
+
+/// The mark in the ink of the menu bar and the number in color.
+private struct LowSign {
+    static let gap = 5.0
+    private static let side = 13.0
+    let low: LowLimit, mark: NSImage?
+    @MainActor init(_ low: LowLimit) {
+        self.low = low
+        mark = ToolMark.images[low.tool] ?? nil
+    }
+
+    private func words(_ color: NSColor) -> NSAttributedString {
+        NSAttributedString(
+            string: "\(low.left)%",
+            attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold), .foregroundColor: color,
+            ])
+    }
+    var width: Double { Self.side + 3 + ceil(words(.black).size().width) }
+
+    func draw(at x: Double, height: Double, dark: Bool, in context: CGContext) {
+        let box = CGRect(x: x, y: (height - Self.side) / 2, width: Self.side, height: Self.side)
+        if let mark {
+            // Only its shape: painted over in one color.
+            context.saveGState()
+            context.beginTransparencyLayer(in: box, auxiliaryInfo: nil)
+            mark.draw(
+                in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            context.setBlendMode(.sourceIn)
+            context.setFillColor(dark ? .white : .black)
+            context.fill(box)
+            context.endTransparencyLayer()
+            context.restoreGState()
+        }
+        let palette = BarDrawing.Palette.colors(dark: dark)
+        let color = low.left <= PlanLimit.spent ? palette.bad : palette.wait
+        let text = words(NSColor(cgColor: color) ?? .labelColor)
+        text.draw(at: CGPoint(x: box.maxX + 3, y: (height - text.size().height) / 2))
     }
 }
 

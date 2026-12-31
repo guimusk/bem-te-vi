@@ -32,6 +32,11 @@ cp "$(swift build -c "$mode" --show-bin-path)/BemTeVi" "$new/Contents/MacOS/"
 [ "$mode" != release ] || strip -rSTx "$new/Contents/MacOS/BemTeVi"
 cp Resources/Info.plist "$new/Contents/"
 cp Resources/*.caf Resources/*.svg "$icon" "$new/Contents/Resources/"
+# Without its tests: only what goes to Claude Code when the person turns it on.
+for part in .claude-plugin hooks; do
+  mkdir -p "$new/Contents/Resources/claude-extension"
+  cp -R "Resources/claude-extension/$part" "$new/Contents/Resources/claude-extension/"
+done
 if [ "$mode" != release ]; then
   plutil -replace CFBundleIdentifier -string io.github.guimusk.bem-te-vi.debug "$new/Contents/Info.plist"
 fi

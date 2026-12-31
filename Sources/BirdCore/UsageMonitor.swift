@@ -16,9 +16,18 @@ public final class UsageMonitor {
     private var counted: Date?
     /// The ones that never ran on this Mac.
     public private(set) var absent: Set<AITool> = []
+    /// How much is left of each plan, by whoever told it.
+    public private(set) var limits: [AITool: PlanLimit] = [:]
+    /// The one near its end, for the menu bar.
+    public private(set) var low: LowLimit?
+    /// Claude Code tells about its limit.
+    public private(set) var isLinked = false
+    /// Why the last try to link it didn't work.
+    public private(set) var linkFailure: ClaudeLink.Failure?
 
     @ObservationIgnored private let folders: UsageFolders
     @ObservationIgnored private let reader: UsageReader
+    @ObservationIgnored private let claude: ClaudeLink?
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -26,19 +35,27 @@ public final class UsageMonitor {
     @ObservationIgnored private var waiting: Set<String>? = []
     @ObservationIgnored private var hasWaiting = false
 
-    public init(tools: Set<AITool>, folders: UsageFolders = .standard) {
+    public init(tools: Set<AITool>, folders: UsageFolders = .standard, claude: ClaudeLink? = nil) {
         self.tools = tools
         self.folders = folders
+        self.claude = claude
         reader = UsageReader(folders: folders)
         lookForFolders()
     }
 
     /// For the demo and the pictures.
-    public init(showing board: UsageBoard?, tools: Set<AITool>, absent: Set<AITool> = []) {
+    public init(
+        showing board: UsageBoard?, tools: Set<AITool>, absent: Set<AITool> = [], limits: [AITool: PlanLimit] = [:],
+        isLinked: Bool = false
+    ) {
         self.tools = tools
         self.board = board
         counted = .now
         self.absent = absent
+        self.limits = limits
+        self.isLinked = isLinked
+        low = LowLimit(limits, at: .now)
+        claude = nil
         folders = UsageFolders([:])
         reader = UsageReader(folders: folders)
     }
@@ -50,17 +67,43 @@ public final class UsageMonitor {
         start()
     }
 
+    /// Puts the extension in Claude Code, or takes it out.
+    public func link(_ on: Bool) {
+        guard let claude else {
+            // The demo doesn't touch anything.
+            isLinked = on
+            if !on { limits[.claude] = nil }
+            low = LowLimit(limits, at: .now)
+            return
+        }
+        linkFailure = nil
+        do { try on ? claude.turnOn() : claude.turnOff() } catch {
+            linkFailure = error as? ClaudeLink.Failure ?? .taken
+        }
+        start()
+    }
+
+    /// The agents to show: the ones being counted and the one that tells its limit.
+    public var shown: [AITool] { AITool.allCases.filter { tools.contains($0) || ($0 == .claude && isLinked) } }
+
+    private var watched: [String] {
+        let inbox = isLinked ? claude.map { UsageFolders([.claude: [$0.inbox]]).existing(.claude) } ?? [] : []
+        return tools.flatMap(folders.existing) + inbox
+    }
+
     /// Nothing is opened, not even the folders, while everything is off.
     public func start() {
         stop()
         lookForFolders()
-        guard !tools.isEmpty else {
-            board = nil
+        isLinked = claude?.isOn ?? false
+        if isLinked { claude?.update() }
+        guard !tools.isEmpty || isLinked else {
+            (board, limits, low) = (nil, [:], nil)
             // Forgets what was read.
             Task { [reader] in _ = await reader.read([]) }
             return
         }
-        let roots = tools.flatMap(folders.existing)
+        let roots = watched
         if !roots.isEmpty {
             watcher = FolderWatcher(roots, gather: Self.gather) { [weak self] paths in
                 Task { @MainActor in self?.read(paths) }
@@ -71,7 +114,9 @@ public final class UsageMonitor {
                 self?.read(nil)
                 let now = Date.now
                 let midnight = Calendar.current.dateInterval(of: .day, for: now)?.end ?? now
-                let wait = min(Self.interval, max(1, midnight.timeIntervalSince(now) + 1))
+                // What is on screen changes too when a limit renews.
+                let renews = self?.limits.values.flatMap(\.windows).map(\.renews).filter { $0 > now }.min() ?? midnight
+                let wait = min(Self.interval, max(1, min(midnight, renews).timeIntervalSince(now) + 1))
                 try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(5))
                 self?.watchNewFolders(roots)
             }
@@ -99,7 +144,8 @@ public final class UsageMonitor {
 
     /// The agent may have been installed after the app was opened.
     private func watchNewFolders(_ known: [String]) {
-        guard Set(tools.flatMap(folders.existing)) != Set(known) else { return }
+        // The person may also have taken the extension out by hand.
+        guard Set(watched) != Set(known) || isLinked != (claude?.isOn ?? false) else { return }
         start()
     }
 
@@ -111,11 +157,15 @@ public final class UsageMonitor {
             return
         }
         let tools = tools
+        let file = isLinked ? claude?.file : nil
         work = Task { [weak self, reader] in
             let now = Date.now
-            let board = await Self.count(reader, tools, paths, now)
+            let (board, limits) = await Self.count(reader, tools, paths, file, now)
             guard !Task.isCancelled, let self else { return }
             if board != self.board { self.board = board }
+            if limits != self.limits { self.limits = limits }
+            let low = LowLimit(limits, at: now)
+            if low != self.low { self.low = low }
             if today(at: now) == nil { counted = now }
             work = nil
             if hasWaiting {
@@ -128,10 +178,14 @@ public final class UsageMonitor {
 
     /// Away from the interface and behind whatever the person is doing.
     private nonisolated static func count(
-        _ reader: UsageReader, _ tools: Set<AITool>, _ paths: [String]?, _ now: Date
-    ) async -> UsageBoard {
+        _ reader: UsageReader, _ tools: Set<AITool>, _ paths: [String]?, _ claudeFile: String?, _ now: Date
+    ) async -> (UsageBoard, [AITool: PlanLimit]) {
         let task = Task.detached(priority: .utility) {
-            UsageBoard(entries: await reader.read(tools, changed: paths, now: now), tools: tools)
+            let board = UsageBoard(entries: await reader.read(tools, changed: paths, now: now), tools: tools)
+            var limits: [AITool: PlanLimit] = [:]
+            limits[.codex] = await reader.codexLimit
+            limits[.claude] = claudeFile.flatMap(ClaudeLimitFile.read)
+            return (board, limits)
         }
         return await withTaskCancellationHandler {
             await task.value

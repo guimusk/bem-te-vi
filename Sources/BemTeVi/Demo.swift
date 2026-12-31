@@ -295,6 +295,28 @@ extension DemoSource {
 /// A made-up day of the coding agents, in thousands of tokens by hour, ending at the hour it is now.
 extension DemoSource {
     /// `-usage both|claude|codex|empty|counting|absent`, or `real` to count what is on this Mac
+    /// `-limit week|five|low|spent|old|waiting`
+    private static func limits(_ scene: String, _ tools: Set<AITool>) -> [AITool: PlanLimit] {
+        func window(_ minutes: Int, _ left: Double, _ hours: Double) -> PlanLimit.Window {
+            .init(minutes: minutes, used: 100 - left, renews: .now.addingTimeInterval(hours * 3600))
+        }
+        let read = Date.now.addingTimeInterval(-240)
+        let claude: [PlanLimit.Window]
+        switch scene {
+        case "week": claude = [window(10080, 37, 131)]
+        case "five": claude = [window(300, 62, 2.1), window(10080, 44, 80)]
+        case "low": claude = [window(300, 16, 1.4), window(10080, 38, 80)]
+        case "spent": claude = [window(300, 9, 1.4), window(10080, 38, 80)]
+        case "old": claude = [window(300, 30, -1.5), window(10080, 44, 80)]
+        default: return [:]
+        }
+        let all: [AITool: PlanLimit] = [
+            .claude: .init(readAt: scene == "old" ? .now.addingTimeInterval(-9000) : read, windows: claude),
+            .codex: .init(readAt: read, windows: [window(10080, 71, 50)]),
+        ]
+        return all.filter { tools.contains($0.key) }
+    }
+
     @MainActor static func usage(_ store: UserDefaults) -> UsageMonitor {
         let scene = store.string(forKey: "usage") ?? ""
         let tools: Set<AITool>
@@ -308,6 +330,7 @@ extension DemoSource {
         case "codex": tools = [.codex]
         default: tools = Set(AITool.allCases)
         }
+        let limit = store.string(forKey: "limit") ?? ""
         if scene == "counting" { return UsageMonitor(showing: nil, tools: tools) }
         let spent: [AITool: [Int]] = [
             .claude: [60, 210, 330, 280, 90, 260, 290], .codex: [0, 40, 90, 110, 20, 70, 80],
@@ -327,8 +350,8 @@ extension DemoSource {
         }
         if scene == "absent" { entries.removeAll { $0.tool == .codex } }
         return UsageMonitor(
-            showing: UsageBoard(entries: entries, tools: tools), tools: tools, absent: scene == "absent" ? [.codex] : []
-        )
+            showing: UsageBoard(entries: entries, tools: tools), tools: tools,
+            absent: scene == "absent" ? [.codex] : [], limits: limits(limit, tools), isLinked: !limit.isEmpty)
     }
 }
 
@@ -456,6 +479,8 @@ extension DemoSource {
             .init(mark: .failed), .init(items: [run("a", 3, .cancelled)]), .init(mark: .unknown),
             .init(items: (0..<6).map { run("\($0)", $0) }), .init(items: [run("a", 3)], title: "Tests"),
         ]
+        // With `-usage` and `-limit`, a limit near its end too.
+        let low = DemoSource.usage(.standard).low
         let zoom: CGFloat = 3
         let cell = NSSize(width: 300, height: 84)
         let sheet = NSImage(size: NSSize(width: 7 * cell.width, height: 20 * cell.height), flipped: true) { _ in
@@ -469,7 +494,7 @@ extension DemoSource {
                             var bar = BarAnimator(style: style)
                             bar.show(scene, style: style, now: 0)
                             bar.calm = true
-                            var icon = StatusItem.image(bar.frame(at: 0))
+                            var icon = StatusItem.image(bar.frame(at: 0), low: low)
                             if icon.isTemplate, look == .darkAqua { icon = whitened(icon) }
                             let x: CGFloat = CGFloat(i % 7) * cell.width + 8
                             let y: CGFloat = top + CGFloat(line * 2 + i / 7) * cell.height + 8

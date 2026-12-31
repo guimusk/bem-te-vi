@@ -252,7 +252,11 @@ final class AppModel {
         self.follows = follows
         let tools = Set((store.stringArray(forKey: "aiTools") ?? []).compactMap(AITool.init))
         aiTools = tools
-        usage = UsageMonitor(tools: tools)
+        usage = UsageMonitor(
+            tools: tools,
+            claude: Bundle.main.resourceURL.map {
+                ClaudeLink(source: $0.appending(path: "claude-extension").path(percentEncoded: false))
+            })
         let source = GitHubClient()
         me = { try await source.me() }
         monitor = Monitor(repos: Self.withRuns(follows), source: source)
@@ -365,6 +369,7 @@ final class AppModel {
         barStyle = BarStyle(saved: nil)
         commits.reset()
         aiTools = []
+        if usage.isLinked { usage.link(false) }
     }
 
     // MARK: - News
